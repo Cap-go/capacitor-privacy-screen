@@ -6,7 +6,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
-import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
@@ -17,8 +16,6 @@ import android.view.WindowManager;
 import androidx.appcompat.content.res.AppCompatResources;
 
 public class PrivacyScreen {
-
-    private static final long FOCUS_OVERLAY_HIDE_DELAY_MS = 50L;
 
     public enum PrivacyMode {
         NONE,
@@ -31,8 +28,6 @@ public class PrivacyScreen {
     private volatile boolean dimBackground;
     private volatile PrivacyMode privacyModeOnActivityHidden = PrivacyMode.NONE;
     private PrivacyScreenDialog dialog;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final Runnable hideFocusOverlayRunnable = this::hideFocusOverlay;
     private View focusOverlay;
 
     public PrivacyScreen(final Activity activity) {
@@ -112,10 +107,10 @@ public class PrivacyScreen {
             return;
         }
 
-        mainHandler.removeCallbacks(hideFocusOverlayRunnable);
         if (hasFocus) {
-            mainHandler.postDelayed(hideFocusOverlayRunnable, FOCUS_OVERLAY_HIDE_DELAY_MS);
+            hideFocusOverlay();
         } else {
+            focusOverlay.bringToFront();
             focusOverlay.setAlpha(activity.isInMultiWindowMode() ? 0f : 1f);
         }
     }
@@ -123,6 +118,7 @@ public class PrivacyScreen {
     public void handleConfigurationChanged() {
         if (focusOverlay != null) {
             focusOverlay.setBackground(createFocusOverlayBackground());
+            focusOverlay.bringToFront();
             focusOverlay.setAlpha((activity.hasWindowFocus() || activity.isInMultiWindowMode()) ? 0f : 1f);
         }
     }
@@ -190,6 +186,7 @@ public class PrivacyScreen {
             focusOverlay,
             new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         );
+        focusOverlay.bringToFront();
     }
 
     private void hideFocusOverlay() {
@@ -199,7 +196,6 @@ public class PrivacyScreen {
     }
 
     private void removeFocusOverlay() {
-        mainHandler.removeCallbacks(hideFocusOverlayRunnable);
         if (focusOverlay == null) {
             return;
         }
