@@ -204,6 +204,7 @@ public class PrivacyScreen {
                 focusOverlay,
                 new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             );
+            focusOverlay.bringToFront();
         }
 
         final ViewParent attachedParent = focusOverlay.getParent();

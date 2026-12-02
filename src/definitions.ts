@@ -56,16 +56,6 @@ export interface PrivacyScreenConfig {
     dimBackground?: boolean;
 
     /**
-     * Deprecated upstream compatibility option.
-     *
-     * `FLAG_SECURE` is always applied while the privacy screen is enabled. To allow
-     * screenshots for a screen or flow, call `disable()` before it and `enable()` after it.
-     *
-     * @deprecated This option is ignored and will be removed in a future major version.
-     */
-    preventScreenshots?: boolean;
-
-    /**
      * Controls how Android appears when the activity is hidden, such as while a
      * system biometric prompt is displayed.
      *
