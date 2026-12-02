@@ -38,7 +38,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 Protect sensitive app content from appearing in Android screenshots and iOS app-switcher previews.
 
-Capgo's Privacy Screen plugin is a Capacitor port of [PrivacyScreenPlugin](https://github.com/martinkasa/PrivacyScreenPlugin) with a modern native implementation for Capacitor 8.
+Capgo's Privacy Screen plugin is a Capacitor port of [PrivacyScreenPlugin](https://github.com/martinkasa/PrivacyScreenPlugin) with a modern native implementation for Capacitor 9.
 
 ## Documentation
 
@@ -48,11 +48,27 @@ The most complete doc is available here: https://capgo.app/docs/plugins/privacy-
 
 | Plugin version | Capacitor compatibility | Maintained |
 | -------------- | ----------------------- | ---------- |
-| v8.\*.\*       | v8.\*.\*                | ✅          |
+| v9.\*.\* | v9.\*.\* | ✅ |
+| v8.\*.\* | v8.\*.\* | On demand |
 | v7.\*.\*       | v7.\*.\*                | On demand   |
 | v6.\*.\*       | v6.\*.\*                | ❌          |
 
 > **Note:** The major version of this plugin follows the major version of Capacitor. Use the version that matches your Capacitor installation. Only the latest major version is actively maintained.
+
+## Migrating from v8 to v9
+
+v9 of `@capgo/capacitor-privacy-screen` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
+
+```bash
+npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-privacy-screen@^9.0.0
+npx cap sync
+```
+
+Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
+
+APIs that were deprecated in v8 are removed in v9:
+
+- `preventScreenshots` option (it was already ignored): call `disable()` before a screen that allows screenshots and `enable()` after it.
 
 ## Install
 
@@ -238,9 +254,8 @@ Native startup and runtime configuration for privacy protection.
 | Prop          | Type                                                                                                                                                                 | Description                                                                                                           | Default            |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | **`enabled`** | <code>boolean</code>                                                                                                                                                 | Enable privacy protection automatically when the native plugin loads. This option is read from Capacitor config only. | <code>false</code> |
-| **`android`** | <code>{ dimBackground?: boolean; preventScreenshots?: boolean; privacyModeOnActivityHidden?: 'none' \| 'dim' \| 'splash'; hideContentOnFocusLoss?: boolean; }</code> | Android-only behavior.                                                                                                |                    |
+| **`android`** | <code>{ dimBackground?: boolean; privacyModeOnActivityHidden?: 'none' \| 'dim' \| 'splash'; hideContentOnFocusLoss?: boolean; }</code>                               | Android-only behavior.                                                                                                |                    |
 | **`ios`**     | <code>{ blurEffect?: 'none' \| 'light' \| 'dark'; }</code>                                                                                                           | iOS-only behavior.                                                                                                    |                    |
-
 
 #### PrivacyScreenStatus
 
