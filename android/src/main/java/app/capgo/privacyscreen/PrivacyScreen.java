@@ -142,7 +142,7 @@ public class PrivacyScreen {
 
             // The focus overlay already hides the live window, so skip the DIM/SPLASH dialog
             // while it is visible. privacyModeOnActivityHidden stays in effect once the overlay is hidden.
-            if (focusOverlay != null && focusOverlay.getAlpha() > 0f) {
+            if (focusOverlay != null && focusOverlay.getAlpha() > 0f && isFocusOverlayAttached()) {
                 return;
             }
 
@@ -170,6 +170,9 @@ public class PrivacyScreen {
 
     private void addFocusOverlay() {
         if (focusOverlay != null) {
+            // Repeated enable() calls reuse the overlay, but the content may have been replaced
+            // (setContentView() detaches it), so reconcile its attachment and visibility.
+            updateFocusOverlay(!activity.hasWindowFocus() && !activity.isInMultiWindowMode());
             return;
         }
 
@@ -188,8 +191,9 @@ public class PrivacyScreen {
             return;
         }
 
-        if (visible) {
-            // Views added to the content after enable() would otherwise be drawn above the overlay.
+        if (visible || !isFocusOverlayAttached()) {
+            // Views added to the content after enable() would otherwise be drawn above the overlay,
+            // and a replaced content view detaches it, so it is re-attached even while hidden.
             attachFocusOverlayOnTop();
         }
         focusOverlay.setAlpha(visible ? 1f : 0f);
@@ -226,6 +230,10 @@ public class PrivacyScreen {
             }
         }
         focusOverlay.setZ(maxSiblingZ + 1f);
+    }
+
+    private boolean isFocusOverlayAttached() {
+        return focusOverlay != null && focusOverlay.getParent() instanceof ViewGroup;
     }
 
     private void removeFocusOverlay() {
