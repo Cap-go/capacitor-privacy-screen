@@ -18,6 +18,8 @@ const blurEffectSelect = document.getElementById('blur-effect');
 // Last state the user asked for. Set synchronously on click so a blur-effect change made while a
 // disable() call is still pending can never re-enable protection.
 let protectionRequested = false;
+// Bumped on every Enable/Disable click so a refresh that started earlier cannot overwrite the request.
+let requestGeneration = 0;
 
 const setOutput = (value) => {
   output.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
@@ -29,9 +31,12 @@ const setStatus = (enabled) => {
 };
 
 const refreshStatus = async () => {
+  const generation = requestGeneration;
   try {
     const result = await PrivacyScreen.isEnabled();
-    protectionRequested = result.enabled;
+    if (generation === requestGeneration) {
+      protectionRequested = result.enabled;
+    }
     setStatus(result.enabled);
     setOutput(result);
   } catch (error) {
@@ -41,6 +46,7 @@ const refreshStatus = async () => {
 
 enableButton.addEventListener('click', async () => {
   protectionRequested = true;
+  requestGeneration += 1;
   try {
     const result = await PrivacyScreen.enable({ ios: { blurEffect: blurEffectSelect.value } });
     setStatus(result.enabled);
@@ -52,6 +58,7 @@ enableButton.addEventListener('click', async () => {
 
 disableButton.addEventListener('click', async () => {
   protectionRequested = false;
+  requestGeneration += 1;
   try {
     const result = await PrivacyScreen.disable();
     setStatus(result.enabled);
