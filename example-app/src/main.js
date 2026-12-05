@@ -46,6 +46,21 @@ const refreshStatus = async () => {
   }
 };
 
+// After a failed Enable/Disable the badge may no longer match native state (a concurrent refresh was
+// discarded), so re-read it. Skip if another click has happened since, as that click owns the state.
+const resyncAfterFailure = async () => {
+  const generation = requestGeneration;
+  try {
+    const result = await PrivacyScreen.isEnabled();
+    if (generation === requestGeneration) {
+      protectionRequested = result.enabled;
+      setStatus(result.enabled);
+    }
+  } catch {
+    // Keep the original error in the output box.
+  }
+};
+
 enableButton.addEventListener('click', async () => {
   protectionRequested = true;
   requestGeneration += 1;
@@ -55,6 +70,7 @@ enableButton.addEventListener('click', async () => {
     setOutput(result);
   } catch (error) {
     setOutput(`Error: ${error?.message ?? error}`);
+    await resyncAfterFailure();
   }
 });
 
@@ -67,6 +83,7 @@ disableButton.addEventListener('click', async () => {
     setOutput(result);
   } catch (error) {
     setOutput(`Error: ${error?.message ?? error}`);
+    await resyncAfterFailure();
   }
 });
 
@@ -80,6 +97,7 @@ blurEffectSelect.addEventListener('change', async () => {
     setOutput(result);
   } catch (error) {
     setOutput(`Error: ${error?.message ?? error}`);
+    await resyncAfterFailure();
   }
 });
 
