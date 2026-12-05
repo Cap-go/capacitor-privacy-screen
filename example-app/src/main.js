@@ -34,9 +34,11 @@ const refreshStatus = async () => {
   const generation = requestGeneration;
   try {
     const result = await PrivacyScreen.isEnabled();
-    if (generation === requestGeneration) {
-      protectionRequested = result.enabled;
+    if (generation !== requestGeneration) {
+      // An Enable/Disable click happened while this refresh was in flight; its result is newer.
+      return;
     }
+    protectionRequested = result.enabled;
     setStatus(result.enabled);
     setOutput(result);
   } catch (error) {
