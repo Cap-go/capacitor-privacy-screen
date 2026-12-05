@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>@capgo/capacitor-privacy-screen Example</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -31,6 +31,15 @@
           <button id="disable-protection" class="danger">Disable protection</button>
           <button id="get-version" class="ghost">Get plugin version</button>
         </div>
+
+        <label class="field" for="blur-effect">
+          <span class="label">iOS app-switcher overlay</span>
+          <select id="blur-effect">
+            <option value="none">Launch screen (default)</option>
+            <option value="light">Light blur</option>
+            <option value="dark">Dark blur</option>
+          </select>
+        </label>
 
         <pre id="plugin-output">Loading plugin state...</pre>
       </section>

@@ -3,6 +3,7 @@ const CapacitorUpdater = {
   notifyAppReady: async () => undefined,
 };
 import { Capacitor } from '@capacitor/core';
+import { SplashScreen } from '@capacitor/splash-screen';
 import './style.css';
 import { PrivacyScreen } from '@capgo/capacitor-privacy-screen';
 
@@ -12,6 +13,7 @@ const enableButton = document.getElementById('enable-protection');
 const disableButton = document.getElementById('disable-protection');
 const refreshButton = document.getElementById('refresh-status');
 const versionButton = document.getElementById('get-version');
+const blurEffectSelect = document.getElementById('blur-effect');
 
 const setOutput = (value) => {
   output.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
@@ -34,7 +36,7 @@ const refreshStatus = async () => {
 
 enableButton.addEventListener('click', async () => {
   try {
-    const result = await PrivacyScreen.enable();
+    const result = await PrivacyScreen.enable({ ios: { blurEffect: blurEffectSelect.value } });
     setStatus(result.enabled);
     setOutput(result);
   } catch (error) {
@@ -45,6 +47,19 @@ enableButton.addEventListener('click', async () => {
 disableButton.addEventListener('click', async () => {
   try {
     const result = await PrivacyScreen.disable();
+    setStatus(result.enabled);
+    setOutput(result);
+  } catch (error) {
+    setOutput(`Error: ${error?.message ?? error}`);
+  }
+});
+
+blurEffectSelect.addEventListener('change', async () => {
+  if (statusBadge.dataset.enabled !== 'true') {
+    return;
+  }
+  try {
+    const result = await PrivacyScreen.enable({ ios: { blurEffect: blurEffectSelect.value } });
     setStatus(result.enabled);
     setOutput(result);
   } catch (error) {
@@ -66,6 +81,10 @@ versionButton.addEventListener('click', async () => {
 refreshStatus();
 
 if (Capacitor.isNativePlatform()) {
+  // launchAutoHide is false in capacitor.config.ts, so the demo must hide the splash itself.
+  SplashScreen.hide().catch((error) => {
+    console.error('SplashScreen.hide failed', error);
+  });
   CapacitorUpdater.notifyAppReady().catch((error) => {
     console.error('Capgo notifyAppReady failed', error);
   });
