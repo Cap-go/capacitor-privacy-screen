@@ -30,7 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
-- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Enable and disable**: `enable()` and `disable()` turn protection on and off at runtime.
 - **Android**: sets `FLAG_SECURE`, which blocks screenshots and screen recording, with a configurable overlay in recent apps.
 - **iOS**: hides app content from the app switcher snapshot with a light or dark blur, or your launch screen.
@@ -75,8 +75,8 @@ APIs that were deprecated in v8 are removed in v9:
 
 The privacy overlay covers the whole screen, including camera cutouts, folded or unfolded.
 
-- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: The plugin follows the live window size instead of a size cached at launch.
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the dim and splash privacy dialogs draw into the display cutout and fill the whole window, for example when the app is paused in split screen on an unfolded foldable.
 
 ## Install
 
