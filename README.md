@@ -73,10 +73,10 @@ APIs that were deprecated in v8 are removed in v9:
 
 ## Foldables, tablets and split screen
 
-The privacy overlay covers the whole screen, folded or unfolded. On Android 9 (API 28) and later it also covers camera cutouts.
+The privacy overlay covers the whole screen, folded or unfolded. On Android 11 (API 30) and later it also covers camera cutouts on every edge. On Android 9 and 10 it covers cutouts on the short edges only.
 
 - **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the dim and splash privacy dialogs fill the whole window and, on Android 9 and later, draw into the display cutout, for example when the app is paused in split screen on an unfolded foldable.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the dim and splash privacy dialogs fill the whole window and draw into the display cutout (every edge on Android 11 and later, short edges only on Android 9 and 10), for example when the app is paused in split screen on an unfolded foldable.
 
 ## Install
 
