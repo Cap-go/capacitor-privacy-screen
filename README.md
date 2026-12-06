@@ -30,6 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Enable and disable**: `enable()` and `disable()` turn protection on and off at runtime.
 - **Android**: sets `FLAG_SECURE`, which blocks screenshots and screen recording, with a configurable overlay in recent apps.
 - **iOS**: hides app content from the app switcher snapshot with a light or dark blur, or your launch screen.
@@ -69,6 +70,13 @@ Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compil
 APIs that were deprecated in v8 are removed in v9:
 
 - `preventScreenshots` option (it was already ignored): call `disable()` before a screen that allows screenshots and `enable()` after it.
+
+## Foldables, tablets and split screen
+
+The privacy overlay covers the whole screen, including camera cutouts, folded or unfolded.
+
+- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: The plugin follows the live window size instead of a size cached at launch.
 
 ## Install
 
