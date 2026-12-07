@@ -16,7 +16,12 @@ const versionButton = document.getElementById('get-version');
 const blurEffectSelect = document.getElementById('blur-effect');
 const hideContentOnFocusLossToggle = document.getElementById('hide-content-on-focus-loss');
 const HIDE_CONTENT_ON_FOCUS_LOSS_KEY = 'hideContentOnFocusLoss';
-hideContentOnFocusLossToggle.checked = localStorage.getItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY) === 'true';
+// Storage can be denied by browser policy (SecurityError), so the toggle falls back to off.
+try {
+  hideContentOnFocusLossToggle.checked = localStorage.getItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY) === 'true';
+} catch {
+  hideContentOnFocusLossToggle.checked = false;
+}
 
 // Last state the user asked for. Set synchronously on click so a blur-effect change made while a
 // disable() call is still pending can never re-enable protection.
@@ -113,7 +118,11 @@ const reapplyOptions = async () => {
 blurEffectSelect.addEventListener('change', reapplyOptions);
 
 hideContentOnFocusLossToggle.addEventListener('change', async () => {
-  localStorage.setItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY, String(hideContentOnFocusLossToggle.checked));
+  try {
+    localStorage.setItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY, String(hideContentOnFocusLossToggle.checked));
+  } catch {
+    // Not persisted, but the selected option is still applied.
+  }
   await reapplyOptions();
 });
 
