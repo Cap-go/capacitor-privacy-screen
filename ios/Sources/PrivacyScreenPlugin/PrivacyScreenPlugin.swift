@@ -3,6 +3,7 @@ import Capacitor
 
 @objc(PrivacyScreenPlugin)
 public class PrivacyScreenPlugin: CAPPlugin, CAPBridgedPlugin {
+    private let pluginVersion: String = "9.0.2"
     public let identifier = "PrivacyScreenPlugin"
     public let jsName = "PrivacyScreen"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -59,7 +60,7 @@ public class PrivacyScreenPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getPluginVersion(_ call: CAPPluginCall) {
         call.resolve([
-            "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "ios"
+            "version": self.pluginVersion
         ])
     }
 }

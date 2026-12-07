@@ -23,6 +23,7 @@ public class PrivacyScreenPlugin extends Plugin {
     private static final String SYSTEM_DIALOG_REASON_RECENT_APPS = "recentapps";
     private static final String SYSTEM_DIALOG_REASON_RECENT_APPS_XIAOMI = "fs_gesture";
 
+    private final String pluginVersion = "9.0.2";
     private PrivacyScreen implementation;
     private boolean receiverRegistered;
     private ViewTreeObserver.OnWindowFocusChangeListener focusChangeListener;
@@ -93,7 +94,7 @@ public class PrivacyScreenPlugin extends Plugin {
     @PluginMethod
     public void getPluginVersion(final PluginCall call) {
         final JSObject ret = new JSObject();
-        ret.put("version", "android");
+        ret.put("version", pluginVersion);
         call.resolve(ret);
     }
 

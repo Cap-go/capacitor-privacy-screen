@@ -14,18 +14,41 @@
   color: var(--ink);
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
-  padding: 2rem;
+  min-height: 100dvh;
+  /* Keep content clear of the status bar, notch, Dynamic Island and fold-phone camera holes. */
+  padding: calc(2rem + env(safe-area-inset-top)) calc(2rem + env(safe-area-inset-right))
+    calc(2rem + env(safe-area-inset-bottom)) calc(2rem + env(safe-area-inset-left));
 }
 
 .shell {
-  width: min(760px, 100%);
+  width: 100%;
+  max-width: 1040px;
   margin: 0 auto;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.2rem;
+  align-items: start;
+}
+
+/* Wide screens (unfolded foldables, tablets, landscape): hero and controls side by side. */
+@media (min-width: 820px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
 }
 
 .hero,
@@ -47,6 +70,7 @@ body {
 
 h1 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: clamp(2rem, 5vw, 3.25rem);
   line-height: 0.98;
   letter-spacing: -0.05em;
@@ -98,6 +122,11 @@ h1 {
 }
 
 button {
+  /* A long touch must not start a text selection or callout on the button labels. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   border: none;
   border-radius: 999px;
   padding: 0.8rem 1.2rem;
@@ -144,7 +173,25 @@ button.danger {
   border-color: rgba(245, 181, 68, 0.45);
 }
 
+.field {
+  display: flex;
+  flex-direction: column;
+  margin-top: 1.2rem;
+}
+
+select {
+  max-width: 100%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 244, 230, 0.14);
+  background: rgba(12, 10, 9, 0.5);
+  color: var(--ink);
+  font: inherit;
+}
+
 pre#plugin-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin: 1.25rem 0 0;
   min-height: 110px;
   max-height: 260px;
@@ -158,11 +205,22 @@ pre#plugin-output {
 
 @media (max-width: 640px) {
   body {
-    padding: 1rem;
+    padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+      calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
   }
 
   .status-row {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+
+  button:hover {
+    transform: none;
   }
 }

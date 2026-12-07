@@ -1,6 +1,6 @@
 {
   "name": "@capgo/capacitor-privacy-screen",
-  "version": "9.0.0",
+  "version": "9.0.2",
   "description": "Protect app content in Android screenshots and obscure the iOS app switcher snapshot.",
   "type": "module",
   "main": "dist/esm/index.js",

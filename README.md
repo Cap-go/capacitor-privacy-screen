@@ -30,6 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Enable and disable**: `enable()` and `disable()` turn protection on and off at runtime.
 - **Android**: sets `FLAG_SECURE`, which blocks screenshots and screen recording, with a configurable overlay in recent apps.
 - **iOS**: hides app content from the app switcher snapshot with a light or dark blur, or your launch screen.
@@ -70,6 +71,13 @@ Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compil
 APIs that were deprecated in v8 are removed in v9:
 
 - `preventScreenshots` option (it was already ignored): call `disable()` before a screen that allows screenshots and `enable()` after it.
+
+## Foldables, tablets and split screen
+
+The privacy overlay covers the whole screen, folded or unfolded. On Android 11 (API 30) and later it also covers camera cutouts on every edge. On Android 9 and 10 it covers cutouts on the short edges only.
+
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the dim and splash privacy dialogs fill the whole window and draw into the display cutout (every edge on Android 11 and later, short edges only on Android 9 and 10), for example when the app is paused in split screen on an unfolded foldable.
 
 ## Install
 
@@ -166,7 +174,7 @@ It is off by default because dialogs (HTML `<select>`, `alert()`), permission pr
 
 - Android uses `WindowManager.LayoutParams.FLAG_SECURE`, which hides app content from screenshots, screen recording, and supported recent-apps previews.
 - Android can show a temporary dim or splash overlay for recent-apps and activity-hidden states.
-- Android can optionally hide the content with an opaque overlay as soon as the window loses focus (`hideContentOnFocusLoss`), because some launchers (for example Pixel) show the live app window during the Recents gesture. Because dialogs and the notification shade also take focus, this is opt-in. While this overlay is visible, it takes precedence over `privacyModeOnActivityHidden`: the configured DIM/SPLASH dialog is skipped while the overlay already hides the window.
+- Android can optionally hide the content with an opaque overlay as soon as the window loses focus (`hideContentOnFocusLoss`), because some launchers (for example Pixel) show the live app window during the Recents gesture. Because dialogs and the notification shade also take focus, this is opt-in. While this overlay is visible, it takes precedence over `privacyModeOnActivityHidden`: the configured DIM/SPLASH dialog is skipped while the overlay already hides the window, and is shown if the overlay hides while the activity is still paused (for example in multi-window mode).
 - iOS places app content in a secure rendering subtree while enabled and adds a temporary overlay while the app resigns active so the app-switcher snapshot does not expose your content, with optional light or dark blur.
 - Web keeps an in-memory enabled flag for API parity, but browsers cannot enforce native privacy-screen behavior.
 
