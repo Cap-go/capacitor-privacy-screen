@@ -26,7 +26,8 @@ try {
 // Last state the user asked for. Set synchronously on click so a blur-effect change made while a
 // disable() call is still pending can never re-enable protection.
 let protectionRequested = false;
-// Bumped on every Enable/Disable click so a refresh that started earlier cannot overwrite the request.
+// Bumped on every enable/disable request so a refresh or request that started earlier cannot
+// overwrite the newer one.
 let requestGeneration = 0;
 
 const setOutput = (value) => {
@@ -74,30 +75,35 @@ const resyncAfterFailure = async () => {
   }
 };
 
-enableButton.addEventListener('click', async () => {
-  protectionRequested = true;
+// Runs one enable/disable request. A result that completes after a newer request started is
+// discarded, so a late enable() can never overwrite the status of a later disable() (or the reverse).
+const runProtectionRequest = async (request) => {
   requestGeneration += 1;
+  const generation = requestGeneration;
   try {
-    const result = await PrivacyScreen.enable(enableOptions());
+    const result = await request();
+    if (generation !== requestGeneration) {
+      return;
+    }
     setStatus(result.enabled);
     setOutput(result);
   } catch (error) {
+    if (generation !== requestGeneration) {
+      return;
+    }
     setOutput(`Error: ${error?.message ?? error}`);
     await resyncAfterFailure();
   }
+};
+
+enableButton.addEventListener('click', async () => {
+  protectionRequested = true;
+  await runProtectionRequest(() => PrivacyScreen.enable(enableOptions()));
 });
 
 disableButton.addEventListener('click', async () => {
   protectionRequested = false;
-  requestGeneration += 1;
-  try {
-    const result = await PrivacyScreen.disable();
-    setStatus(result.enabled);
-    setOutput(result);
-  } catch (error) {
-    setOutput(`Error: ${error?.message ?? error}`);
-    await resyncAfterFailure();
-  }
+  await runProtectionRequest(() => PrivacyScreen.disable());
 });
 
 // Re-apply the options while protection is on, so either control takes effect right away.
@@ -105,23 +111,20 @@ const reapplyOptions = async () => {
   if (!protectionRequested) {
     return;
   }
-  try {
-    const result = await PrivacyScreen.enable(enableOptions());
-    setStatus(result.enabled);
-    setOutput(result);
-  } catch (error) {
-    setOutput(`Error: ${error?.message ?? error}`);
-    await resyncAfterFailure();
-  }
+  await runProtectionRequest(() => PrivacyScreen.enable(enableOptions()));
 };
 
 blurEffectSelect.addEventListener('change', reapplyOptions);
 
 hideContentOnFocusLossToggle.addEventListener('change', async () => {
+  const checked = hideContentOnFocusLossToggle.checked;
   try {
-    localStorage.setItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY, String(hideContentOnFocusLossToggle.checked));
-  } catch {
-    // Not persisted, but the selected option is still applied.
+    localStorage.setItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY, String(checked));
+  } catch (error) {
+    // Keep the checkbox, native and the value a reload restores aligned: revert and apply nothing.
+    hideContentOnFocusLossToggle.checked = !checked;
+    setOutput(`Error: could not save hideContentOnFocusLoss, option not changed: ${error?.message ?? error}`);
+    return;
   }
   await reapplyOptions();
 });
@@ -137,7 +140,17 @@ versionButton.addEventListener('click', async () => {
   }
 });
 
-refreshStatus();
+// Native keeps its options across a web reload, so once the state is known, apply the restored
+// options if protection is already on. Skipped if an Enable/Disable click happened meanwhile.
+const initialize = async () => {
+  const generation = requestGeneration;
+  await refreshStatus();
+  if (generation === requestGeneration) {
+    await reapplyOptions();
+  }
+};
+
+initialize();
 
 if (Capacitor.isNativePlatform()) {
   // launchAutoHide is false in capacitor.config.ts, so the demo must hide the splash itself.
