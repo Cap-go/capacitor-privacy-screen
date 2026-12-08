@@ -5,7 +5,6 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
-import android.os.Build;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
@@ -317,7 +316,7 @@ public class PrivacyScreen {
     }
 
     private boolean isActivityUsable() {
-        return !activity.isFinishing() && (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR1 || !activity.isDestroyed());
+        return !activity.isFinishing() && !activity.isDestroyed();
     }
 
     private void runOnMainThread(final Runnable action) {
