@@ -5,7 +5,7 @@ import type {
   PrivacyScreenActionResult,
   PrivacyScreenPlugin,
   PrivacyScreenStatus,
-} from './definitions.js';
+} from './definitions';
 
 export class PrivacyScreenWeb extends WebPlugin implements PrivacyScreenPlugin {
   private enabled = false;

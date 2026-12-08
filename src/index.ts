@@ -1,10 +1,10 @@
 import { registerPlugin } from '@capacitor/core';
 
-import type { PrivacyScreenPlugin } from './definitions.js';
+import type { PrivacyScreenPlugin } from './definitions';
 
 const PrivacyScreen = registerPlugin<PrivacyScreenPlugin>('PrivacyScreen', {
-  web: () => import('./web.js').then((m) => new m.PrivacyScreenWeb()),
+  web: () => import('./web').then((m) => new m.PrivacyScreenWeb()),
 });
 
-export * from './definitions.js';
+export * from './definitions';
 export { PrivacyScreen };
