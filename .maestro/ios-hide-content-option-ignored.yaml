@@ -1,0 +1,17 @@
+# Refs #20: hideContentOnFocusLoss is Android only. On iOS the option must be accepted and ignored: protection
+# enables and disables normally with the toggle checked, and no error is reported.
+appId: app.capgo.privacyscreen.example
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Privacy screen control panel'
+- assertVisible: 'Disabled'
+- tapOn: 'Hide content on focus loss.*'
+- tapOn: 'Enable protection'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'
+- tapOn: 'Refresh'
+- assertVisible: 'Enabled'
+- tapOn: 'Disable protection'
+- assertVisible: 'Disabled'
+- assertNotVisible: 'Error.*'

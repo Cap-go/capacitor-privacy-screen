@@ -1,0 +1,6 @@
+# Refs #20: checking the toggle again attaches the overlay again. Continues android-focus-loss-toggle-off-live.yaml.
+appId: app.capgo.privacyscreen.example
+---
+- tapOn: 'Hide content on focus loss.*'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'
