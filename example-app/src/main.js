@@ -140,12 +140,14 @@ versionButton.addEventListener('click', async () => {
   }
 });
 
-// Native keeps its options across a web reload, so once the state is known, apply the restored
-// options if protection is already on. Skipped if an Enable/Disable click happened meanwhile.
+// Native keeps its options across a web reload, so on Android, once the state is known, apply the
+// restored hideContentOnFocusLoss toggle if protection is already on. Skipped if an Enable/Disable
+// click happened meanwhile. Not done on iOS: the blur select is not persisted, so a startup enable()
+// would replace a configured ios.blurEffect with the select's default.
 const initialize = async () => {
   const generation = requestGeneration;
   await refreshStatus();
-  if (generation === requestGeneration) {
+  if (Capacitor.getPlatform() === 'android' && generation === requestGeneration) {
     await reapplyOptions();
   }
 };
