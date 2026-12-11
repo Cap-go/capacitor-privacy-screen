@@ -1,0 +1,7 @@
+# Refs #20: unchecking the toggle while protection is enabled removes the overlay again at runtime.
+# Continues android-focus-loss-toggle-live.yaml.
+appId: app.capgo.privacyscreen.example
+---
+- tapOn: 'Hide content on focus loss.*'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'
