@@ -1,0 +1,15 @@
+# Refs #20: hideContentOnFocusLoss ON. Enables protection with the option checked, then opens the native
+# dropdown of the select. The popup takes window focus (the same effect as the Pixel Recents gesture, the
+# notification shade or a permission prompt), so the activity window loses focus and the overlay is attached.
+# The window state is asserted by scripts/run-focus-loss-maestro.sh after this flow ends.
+appId: app.capgo.privacyscreen.example
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Privacy screen control panel'
+- assertVisible: 'Disabled'
+- tapOn: 'Hide content on focus loss.*'
+- tapOn: 'Enable protection'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'
+- tapOn: 'Launch screen.*'
