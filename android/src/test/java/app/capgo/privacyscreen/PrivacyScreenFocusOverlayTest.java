@@ -438,6 +438,72 @@ public class PrivacyScreenFocusOverlayTest {
     }
 
     @Test
+    public void showsDimWhenOverlayIsFirstEnabledWhilePaused() {
+        enableFirstOverlayWhilePaused(PrivacyScreen.PrivacyMode.DIM);
+        returnFocus();
+        assertPauseDialogShown(true);
+
+        privacyScreen.handleOnResume();
+        idle();
+        assertFalse(ShadowDialog.getLatestDialog().isShowing());
+    }
+
+    @Test
+    public void showsSplashWhenOverlayIsFirstEnabledWhilePaused() {
+        enableFirstOverlayWhilePaused(PrivacyScreen.PrivacyMode.SPLASH);
+        returnFocus();
+        assertPauseDialogShown(false);
+    }
+
+    @Test
+    public void doesNotShowPauseDialogWhenOverlayIsFirstEnabledWithNoneWhilePaused() {
+        enableFirstOverlayWhilePaused(PrivacyScreen.PrivacyMode.NONE);
+        returnFocus();
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void doesNotShowPauseDialogWhenFirstOverlayIsEnabledWhilePausedAndFocused() {
+        pauseWithoutOverlay();
+        activity.windowFocused = true;
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        idle();
+        assertEquals(0f, topContentChild().getAlpha(), 0f);
+
+        returnFocus();
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void hostDisableWinsWhileFirstOverlayIsAttachedWhilePaused() {
+        pauseWithoutOverlay();
+        activity.onNextContentChanged = privacyScreen::disable;
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+
+        assertNull(activity.onNextContentChanged);
+        assertEquals(1, content().getChildCount());
+        assertEquals(0, guardCount());
+        assertFalse(isWindowSecure());
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void showsPauseDialogWhenFocusReturnsWhileFirstOverlayIsAttached() {
+        pauseWithoutOverlay();
+        activity.onNextContentChanged = () -> privacyScreen.handleWindowFocusChanged(true);
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        idle();
+
+        assertEquals(0f, topContentChild().getAlpha(), 0f);
+        assertPauseDialogShown(true);
+    }
+
+    @Test
     public void ignoresEnableQueuedBeforeDestroy() throws InterruptedException {
         final View overlay = topContentChild();
 
@@ -486,6 +552,32 @@ public class PrivacyScreenFocusOverlayTest {
         assertEquals(1f, overlay.getAlpha(), 0f);
         assertEquals(0, ShadowDialog.getShownDialogs().size());
 
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+        assertEquals(0f, overlay.getAlpha(), 0f);
+    }
+
+    private void pauseWithoutOverlay() {
+        activity.hasSplash = true;
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, false);
+        privacyScreen.handleOnPause();
+        idle();
+        assertEquals(1, content().getChildCount());
+    }
+
+    private void enableFirstOverlayWhilePaused(final PrivacyScreen.PrivacyMode mode) {
+        pauseWithoutOverlay();
+
+        privacyScreen.enable(false, mode, true);
+        idle();
+        assertEquals(2, content().getChildCount());
+        assertEquals(1f, topContentChild().getAlpha(), 0f);
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+        assertTrue(isWindowSecure());
+    }
+
+    private void returnFocus() {
+        final View overlay = topContentChild();
         privacyScreen.handleWindowFocusChanged(true);
         idle();
         assertEquals(0f, overlay.getAlpha(), 0f);

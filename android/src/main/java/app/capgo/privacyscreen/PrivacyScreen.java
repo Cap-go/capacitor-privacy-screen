@@ -254,10 +254,17 @@ public class PrivacyScreen {
             return;
         }
 
+        final boolean visible = !activity.hasWindowFocus() && !activity.isInMultiWindowMode();
+        if (visible && paused) {
+            // No pause dialog was skipped yet when the overlay is first created after the pause, so record the mode to
+            // show once the overlay hides. Done before attaching: a host callback there can disable or hide the overlay.
+            skippedPauseMode = privacyModeOnActivityHidden;
+        }
+
         focusOverlay = new View(activity);
         focusOverlay.setBackground(createFocusOverlayBackground());
         // The overlay stays attached and only its alpha is toggled, so it is drawn in the very next frame on focus loss.
-        focusOverlay.setAlpha((activity.hasWindowFocus() || activity.isInMultiWindowMode()) ? 0f : 1f);
+        focusOverlay.setAlpha(visible ? 1f : 0f);
         focusOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         // The overlay is raised with Z only for draw order, so it must not cast a shadow.
         focusOverlay.setOutlineProvider(null);
