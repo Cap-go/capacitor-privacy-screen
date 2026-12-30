@@ -567,6 +567,38 @@ public class PrivacyScreenFocusOverlayTest {
     }
 
     @Test
+    public void newerEnableWinsOverQueuedDisable() throws InterruptedException {
+        runOnWorker(privacyScreen::disable);
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        assertProtectedByOneOverlay();
+        idle();
+
+        assertProtectedByOneOverlay();
+    }
+
+    @Test
+    public void newerEnableOptionsWinOverQueuedEnable() throws InterruptedException {
+        runOnWorker(() -> privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, false));
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        assertProtectedByOneOverlay();
+        idle();
+
+        assertProtectedByOneOverlay();
+    }
+
+    @Test
+    public void newerDisableWinsOverQueuedEnable() throws InterruptedException {
+        runOnWorker(() -> privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true));
+        privacyScreen.disable();
+        idle();
+
+        assertFalse(privacyScreen.isEnabled());
+        assertFalse(isWindowSecure());
+        assertEquals(1, content().getChildCount());
+        assertEquals(0, guardCount());
+    }
+
+    @Test
     public void ignoresEnableQueuedBeforeDestroy() throws InterruptedException {
         final View overlay = topContentChild();
 

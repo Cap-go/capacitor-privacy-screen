@@ -25,7 +25,10 @@ public class PrivacyScreen {
     }
 
     private final Activity activity;
-    private boolean enabled;
+    // Guards the requested state: enable() and disable() can be called from any thread, and each one publishes its options
+    // together with a new request number.
+    private final Object requestLock = new Object();
+    private volatile boolean enabled;
     private volatile boolean dimBackground;
     private volatile PrivacyMode privacyModeOnActivityHidden = PrivacyMode.NONE;
     private PrivacyScreenDialog dialog;
@@ -62,9 +65,10 @@ public class PrivacyScreen {
     };
     // Main thread only. Set once by destroy(), which is final: UI work queued before it or requested later is ignored.
     private boolean destroyed;
-    // Main thread only. Counts the enable() and disable() work that has started. Changing window flags or views runs host
-    // callbacks synchronously, and one that calls enable() or disable() must win over the call it interrupted.
-    private int latestRequest;
+    // Number of the newest enable() or disable() call, written under requestLock when the call is made. UI work of an older
+    // call is stale: it can still be queued when a newer main thread call has already run, and changing window flags or
+    // views runs host callbacks synchronously, where a nested call must win over the one it interrupted.
+    private volatile int latestRequest;
     // Main thread only. Set between handleOnPause() and handleOnResume().
     private boolean paused;
     // DIM or SPLASH dialog skipped on pause because the focus overlay was visible; shown if the
@@ -84,11 +88,18 @@ public class PrivacyScreen {
     }
 
     public void enable(final boolean dimBackground, final PrivacyMode privacyModeOnActivityHidden, final boolean hideContentOnFocusLoss) {
-        enabled = true;
-        this.dimBackground = dimBackground;
-        this.privacyModeOnActivityHidden = privacyModeOnActivityHidden;
+        final int request;
+        synchronized (requestLock) {
+            request = ++latestRequest;
+            enabled = true;
+            this.dimBackground = dimBackground;
+            this.privacyModeOnActivityHidden = privacyModeOnActivityHidden;
+        }
         runOnMainThread(() -> {
-            final int request = ++latestRequest;
+            if (request != latestRequest) {
+                return;
+            }
+
             // The mode can change while paused under the overlay: the dialog shown once the overlay hides must use
             // the new mode, and NONE clears it. Done first because removeFocusOverlay() below can show that dialog.
             // The host can have detached the overlay for a moment, so its attachment is not checked here.
@@ -114,10 +125,17 @@ public class PrivacyScreen {
     }
 
     public void disable() {
-        enabled = false;
-        privacyModeOnActivityHidden = PrivacyMode.NONE;
+        final int request;
+        synchronized (requestLock) {
+            request = ++latestRequest;
+            enabled = false;
+            privacyModeOnActivityHidden = PrivacyMode.NONE;
+        }
         runOnMainThread(() -> {
-            final int request = ++latestRequest;
+            if (request != latestRequest) {
+                return;
+            }
+
             skippedPauseMode = PrivacyMode.NONE;
             dismissPrivacyDialog();
             removeFocusOverlay();
@@ -143,11 +161,11 @@ public class PrivacyScreen {
             skippedPauseMode = PrivacyMode.NONE;
         });
 
-        if (!enabled) {
-            return;
+        final PrivacyMode mode;
+        synchronized (requestLock) {
+            mode = enabled ? privacyModeOnActivityHidden : PrivacyMode.NONE;
         }
-
-        showPauseDialog(privacyModeOnActivityHidden);
+        showPauseDialog(mode);
     }
 
     public void handleOnResume() {
