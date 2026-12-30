@@ -401,6 +401,54 @@ public class PrivacyScreenFocusOverlayTest {
     }
 
     @Test
+    public void showsDimSetFromNoneByWorkerWhenFocusReturnsFirst() throws InterruptedException {
+        changeModeOnWorkerWhilePaused(PrivacyScreen.PrivacyMode.NONE, PrivacyScreen.PrivacyMode.DIM);
+        returnFocus();
+
+        assertPauseDialogShown(true);
+    }
+
+    @Test
+    public void doesNotShowDimChangedToNoneByWorkerWhenFocusReturnsFirst() throws InterruptedException {
+        changeModeOnWorkerWhilePaused(PrivacyScreen.PrivacyMode.DIM, PrivacyScreen.PrivacyMode.NONE);
+        returnFocus();
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void showsSplashSetFromDimByWorkerWhenFocusReturnsFirst() throws InterruptedException {
+        changeModeOnWorkerWhilePaused(PrivacyScreen.PrivacyMode.DIM, PrivacyScreen.PrivacyMode.SPLASH);
+        returnFocus();
+
+        assertPauseDialogShown(false);
+    }
+
+    @Test
+    public void showsDimSetFromNoneByWorkerWhenMultiWindowStartsFirst() throws InterruptedException {
+        changeModeOnWorkerWhilePaused(PrivacyScreen.PrivacyMode.NONE, PrivacyScreen.PrivacyMode.DIM);
+        enterMultiWindow();
+
+        assertPauseDialogShown(true);
+    }
+
+    @Test
+    public void doesNotShowDimChangedToNoneByWorkerWhenMultiWindowStartsFirst() throws InterruptedException {
+        changeModeOnWorkerWhilePaused(PrivacyScreen.PrivacyMode.DIM, PrivacyScreen.PrivacyMode.NONE);
+        enterMultiWindow();
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void showsSplashSetFromDimByWorkerWhenMultiWindowStartsFirst() throws InterruptedException {
+        changeModeOnWorkerWhilePaused(PrivacyScreen.PrivacyMode.DIM, PrivacyScreen.PrivacyMode.SPLASH);
+        enterMultiWindow();
+
+        assertPauseDialogShown(false);
+    }
+
+    @Test
     public void doesNotShowPauseDialogWhenModeChangesWhileResumed() {
         privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
         privacyScreen.handleWindowFocusChanged(true);
@@ -652,6 +700,15 @@ public class PrivacyScreenFocusOverlayTest {
         assertEquals(0f, overlay.getAlpha(), 0f);
     }
 
+    // Leaves the UI work of the mode change queued, so the next event on the main thread overtakes it.
+    private void changeModeOnWorkerWhilePaused(final PrivacyScreen.PrivacyMode from, final PrivacyScreen.PrivacyMode to)
+        throws InterruptedException {
+        pauseWhileCovered(from);
+        runOnWorker(() -> privacyScreen.enable(false, to, true));
+        assertEquals(1f, topContentChild().getAlpha(), 0f);
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
     private void startDisabled() {
         privacyScreen.disable();
         idle();
@@ -688,8 +745,17 @@ public class PrivacyScreenFocusOverlayTest {
         assertTrue(isWindowSecure());
     }
 
+    private void enterMultiWindow() {
+        final View overlay = topContentChild();
+        activity.inMultiWindowMode = true;
+        privacyScreen.handleConfigurationChanged();
+        idle();
+        assertEquals(0f, overlay.getAlpha(), 0f);
+    }
+
     private void returnFocus() {
         final View overlay = topContentChild();
+        activity.windowFocused = true;
         privacyScreen.handleWindowFocusChanged(true);
         idle();
         assertEquals(0f, overlay.getAlpha(), 0f);
@@ -803,6 +869,7 @@ public class PrivacyScreenFocusOverlayTest {
         Runnable onNextSecureFlagAdded;
         Runnable onNextSecureFlagCleared;
         boolean windowFocused;
+        boolean inMultiWindowMode;
         // The test app has no splash drawable, and SPLASH falls back to DIM without one.
         boolean hasSplash;
 
@@ -823,6 +890,11 @@ public class PrivacyScreenFocusOverlayTest {
         @Override
         public boolean hasWindowFocus() {
             return windowFocused || super.hasWindowFocus();
+        }
+
+        @Override
+        public boolean isInMultiWindowMode() {
+            return inMultiWindowMode;
         }
 
         @Override

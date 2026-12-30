@@ -71,9 +71,6 @@ public class PrivacyScreen {
     private volatile int latestRequest;
     // Main thread only. Set between handleOnPause() and handleOnResume().
     private boolean paused;
-    // DIM or SPLASH dialog skipped on pause because the focus overlay was visible; shown if the
-    // overlay hides while the activity is still paused (for example on entering multi-window mode).
-    private PrivacyMode skippedPauseMode = PrivacyMode.NONE;
 
     public PrivacyScreen(final Activity activity) {
         this.activity = activity;
@@ -98,13 +95,6 @@ public class PrivacyScreen {
         runOnMainThread(() -> {
             if (request != latestRequest) {
                 return;
-            }
-
-            // The mode can change while paused under the overlay: the dialog shown once the overlay hides must use
-            // the new mode, and NONE clears it. Done first because removeFocusOverlay() below can show that dialog.
-            // The host can have detached the overlay for a moment, so its attachment is not checked here.
-            if (paused && (skippedPauseMode != PrivacyMode.NONE || isFocusOverlayRequired())) {
-                skippedPauseMode = privacyModeOnActivityHidden;
             }
 
             // Set before the overlay is attached: that can run a host callback that calls disable(), which must win.
@@ -136,7 +126,6 @@ public class PrivacyScreen {
                 return;
             }
 
-            skippedPauseMode = PrivacyMode.NONE;
             dismissPrivacyDialog();
             removeFocusOverlay();
             if (request != latestRequest) {
@@ -156,23 +145,12 @@ public class PrivacyScreen {
     }
 
     public void handleOnPause() {
-        runOnMainThread(() -> {
-            paused = true;
-            skippedPauseMode = PrivacyMode.NONE;
-        });
-
-        final PrivacyMode mode;
-        synchronized (requestLock) {
-            mode = enabled ? privacyModeOnActivityHidden : PrivacyMode.NONE;
-        }
-        showPauseDialog(mode);
+        runOnMainThread(() -> paused = true);
+        showPauseDialog();
     }
 
     public void handleOnResume() {
-        runOnMainThread(() -> {
-            paused = false;
-            skippedPauseMode = PrivacyMode.NONE;
-        });
+        runOnMainThread(() -> paused = false);
         onRecentAppsTriggered(false);
     }
 
@@ -206,21 +184,23 @@ public class PrivacyScreen {
     public void destroy() {
         runOnMainThread(() -> {
             destroyed = true;
-            // Recreation destroys the plugin while the activity still counts as usable, so removing the overlay
-            // would show the skipped pause dialog only to dismiss it right away.
-            skippedPauseMode = PrivacyMode.NONE;
             removeFocusOverlay();
             dismissPrivacyDialog();
         });
     }
 
-    private void showPauseDialog(final PrivacyMode mode) {
+    // Shows the dialog of the newest requested mode, even when the UI work of that request is still queued.
+    private void showPauseDialog() {
+        final PrivacyMode mode;
+        synchronized (requestLock) {
+            mode = enabled ? privacyModeOnActivityHidden : PrivacyMode.NONE;
+        }
         switch (mode) {
             case DIM:
-                showPrivacyDialog(true, mode);
+                showPrivacyDialog(true);
                 break;
             case SPLASH:
-                showPrivacyDialog(false, mode);
+                showPrivacyDialog(false);
                 break;
             case NONE:
             default:
@@ -229,23 +209,15 @@ public class PrivacyScreen {
     }
 
     private void showPrivacyDialog(final boolean dim) {
-        showPrivacyDialog(dim, PrivacyMode.NONE);
-    }
-
-    // pauseMode is the DIM or SPLASH mode when called from handleOnPause(), NONE otherwise.
-    private void showPrivacyDialog(final boolean dim, final PrivacyMode pauseMode) {
         runOnMainThread(() -> {
             if (!isActivityUsable()) {
                 return;
             }
 
             // The focus overlay already hides the live window, so skip the DIM/SPLASH dialog
-            // while it is visible. privacyModeOnActivityHidden stays in effect once the overlay is hidden:
-            // a skipped pause dialog is shown if the overlay hides before the activity resumes.
+            // while it is visible. If it hides before the activity resumes, showPauseDialogAfterOverlay() shows
+            // the dialog instead.
             if (isFocusOverlayVisible()) {
-                if (pauseMode != PrivacyMode.NONE && paused) {
-                    skippedPauseMode = pauseMode;
-                }
                 return;
             }
 
@@ -285,12 +257,6 @@ public class PrivacyScreen {
         }
 
         final boolean visible = !activity.hasWindowFocus() && !activity.isInMultiWindowMode();
-        if (visible && paused) {
-            // No pause dialog was skipped yet when the overlay is first created after the pause, so record the mode to
-            // show once the overlay hides. Done before attaching: a host callback there can disable or hide the overlay.
-            skippedPauseMode = privacyModeOnActivityHidden;
-        }
-
         focusOverlay = new View(activity);
         focusOverlay.setBackground(createFocusOverlayBackground());
         // The overlay stays attached and only its alpha is toggled, so it is drawn in the very next frame on focus loss.
@@ -369,20 +335,20 @@ public class PrivacyScreen {
                 return;
             }
         }
+        final boolean wasCovering = overlay.getAlpha() > 0f;
         overlay.setAlpha(visible ? 1f : 0f);
 
         if (!visible) {
-            showSkippedPauseDialog();
+            showPauseDialogAfterOverlay(wasCovering);
         }
     }
 
-    // A paused activity can stay visible (multi-window), so it must not be left with neither protection
-    // once the overlay hides or is removed before resume.
-    private void showSkippedPauseDialog() {
-        final PrivacyMode mode = skippedPauseMode;
-        skippedPauseMode = PrivacyMode.NONE;
-        if (paused && enabled && mode != PrivacyMode.NONE) {
-            showPauseDialog(mode);
+    // A paused activity can stay visible (multi-window), so it must not be left with neither protection once the overlay
+    // hides or is removed before resume. This depends only on the overlay having covered the window, not on the mode at
+    // that time: the mode can be changed from any thread, and this can run before the UI work of that change.
+    private void showPauseDialogAfterOverlay(final boolean wasCovering) {
+        if (wasCovering && paused) {
+            showPauseDialog();
         }
     }
 
@@ -482,7 +448,8 @@ public class PrivacyScreen {
             ((ViewGroup) parent).removeView(overlay);
         }
         removingFocusOverlay = false;
-        showSkippedPauseDialog();
+        // Does nothing after destroy(), which ignores all later UI work.
+        showPauseDialogAfterOverlay(overlay.getAlpha() > 0f);
     }
 
     private Drawable createFocusOverlayBackground() {
