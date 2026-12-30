@@ -74,6 +74,67 @@ public class PrivacyScreenFocusOverlayTest {
         assertEquals(1, content().getChildCount());
     }
 
+    @Test
+    public void staysAboveElevatedSiblingAddedWhileCovered() {
+        final View overlay = topContentChild();
+
+        final View sibling = addSibling(16f);
+        drawFrame(overlay);
+
+        assertCovers(overlay, sibling);
+    }
+
+    @Test
+    public void staysAboveSiblingRaisedWhileCovered() {
+        final View overlay = topContentChild();
+        final View sibling = addSibling(0f);
+        drawFrame(overlay);
+
+        sibling.setElevation(16f);
+        drawFrame(overlay);
+        assertCovers(overlay, sibling);
+
+        sibling.setTranslationZ(16f);
+        drawFrame(overlay);
+        assertCovers(overlay, sibling);
+    }
+
+    @Test
+    public void stopsFollowingSiblingsAfterDisable() {
+        final View overlay = topContentChild();
+        final float z = overlay.getZ();
+
+        privacyScreen.disable();
+        idle();
+        addSibling(16f);
+        content().getViewTreeObserver().dispatchOnPreDraw();
+        idle();
+
+        assertNull(overlay.getParent());
+        assertEquals(z, overlay.getZ(), 0f);
+    }
+
+    private View addSibling(final float elevation) {
+        final View sibling = new View(activity);
+        sibling.setElevation(elevation);
+        activity.addContentView(
+            sibling,
+            new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        );
+        return sibling;
+    }
+
+    private void drawFrame(final View overlay) {
+        idle();
+        overlay.getViewTreeObserver().dispatchOnPreDraw();
+        idle();
+    }
+
+    private void assertCovers(final View overlay, final View sibling) {
+        assertSame(overlay, topContentChild());
+        assertTrue(overlay.getZ() > sibling.getZ());
+    }
+
     private ViewGroup content() {
         return activity.findViewById(android.R.id.content);
     }

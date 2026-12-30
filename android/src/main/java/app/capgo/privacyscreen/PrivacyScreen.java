@@ -11,6 +11,7 @@ import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import androidx.appcompat.content.res.AppCompatResources;
@@ -31,14 +32,26 @@ public class PrivacyScreen {
     private View focusOverlay;
     // Main thread only. True while removeFocusOverlay() detaches the overlay on purpose.
     private boolean removingFocusOverlay;
+    // Siblings can be added, or raised with elevation, while the overlay is visible without any focus change,
+    // so its stacking is reconciled before each frame. Nothing is mutated while it is already on top.
+    private final ViewTreeObserver.OnPreDrawListener focusOverlayPreDrawListener = () -> {
+        if (isFocusOverlayVisible()) {
+            attachFocusOverlayOnTop();
+        }
+        return true;
+    };
     // Re-attaches the overlay when the host detaches it, for example with setContentView() while unfocused:
     // no focus change follows that would restore it.
     private final View.OnAttachStateChangeListener focusOverlayAttachListener = new View.OnAttachStateChangeListener() {
         @Override
-        public void onViewAttachedToWindow(final View view) {}
+        public void onViewAttachedToWindow(final View view) {
+            removeFocusOverlayPreDrawListener(view);
+            view.getViewTreeObserver().addOnPreDrawListener(focusOverlayPreDrawListener);
+        }
 
         @Override
         public void onViewDetachedFromWindow(final View view) {
+            removeFocusOverlayPreDrawListener(view);
             if (removingFocusOverlay || !enabled || !isActivityUsable()) {
                 return;
             }
@@ -306,7 +319,13 @@ public class PrivacyScreen {
                 maxSiblingZ = Math.max(maxSiblingZ, child.getZ());
             }
         }
-        focusOverlay.setZ(maxSiblingZ + 1f);
+        if (focusOverlay.getZ() != maxSiblingZ + 1f) {
+            focusOverlay.setZ(maxSiblingZ + 1f);
+        }
+    }
+
+    private void removeFocusOverlayPreDrawListener(final View overlay) {
+        overlay.getViewTreeObserver().removeOnPreDrawListener(focusOverlayPreDrawListener);
     }
 
     private boolean isFocusOverlayAttached() {
@@ -320,6 +339,7 @@ public class PrivacyScreen {
 
         removingFocusOverlay = true;
         focusOverlay.removeOnAttachStateChangeListener(focusOverlayAttachListener);
+        removeFocusOverlayPreDrawListener(focusOverlay);
         final ViewParent parent = focusOverlay.getParent();
         if (parent instanceof ViewGroup) {
             ((ViewGroup) parent).removeView(focusOverlay);

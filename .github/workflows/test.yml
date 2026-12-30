@@ -127,6 +127,8 @@ jobs:
       - name: Verify
         id: verify_code
         run: bun run verify:web
+      - name: Test example app
+        run: bun test ./example-app/test
 
   # Refs #20: hideContentOnFocusLoss Maestro e2e (option on, option off, runtime toggle, Disable; iOS ignores the option).
   maestro_android_focus_loss:

@@ -4,6 +4,7 @@ const CapacitorUpdater = {
 };
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
+import config from '../capacitor.config';
 import './style.css';
 import { PrivacyScreen } from '@capgo/capacitor-privacy-screen';
 
@@ -42,8 +43,10 @@ const setStatus = (enabled) => {
   statusBadge.dataset.enabled = String(enabled);
 };
 
+// enable() replaces every android option, and omitted ones fall back to their defaults, so keep the ones
+// set in the native config and only override the option this page controls.
 const enableOptions = () => ({
-  android: { hideContentOnFocusLoss: hideContentOnFocusLossToggle.checked },
+  android: { ...config.plugins?.PrivacyScreen?.android, hideContentOnFocusLoss: hideContentOnFocusLossToggle.checked },
   ios: { blurEffect: blurEffectSelect.value },
 });
 
@@ -144,9 +147,10 @@ versionButton.addEventListener('click', async () => {
 });
 
 // Native keeps its options across a web reload, so on Android, once the state is known, apply the
-// restored hideContentOnFocusLoss toggle if protection is already on. Skipped if an Enable/Disable
+// restored hideContentOnFocusLoss toggle if protection is already on. enableOptions() keeps the other android
+// options from the native config. Skipped if an Enable/Disable
 // click happened meanwhile. Not done without a saved toggle choice, so the toggle's default never replaces
-// the android options from the native config. Not done on iOS: the blur select is not persisted, so a startup enable()
+// a configured hideContentOnFocusLoss. Not done on iOS: the blur select is not persisted, so a startup enable()
 // would replace a configured ios.blurEffect with the select's default.
 const initialize = async () => {
   const generation = requestGeneration;
