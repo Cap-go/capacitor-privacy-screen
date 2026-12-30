@@ -78,15 +78,16 @@ public class PrivacyScreen {
         this.dimBackground = dimBackground;
         this.privacyModeOnActivityHidden = privacyModeOnActivityHidden;
         runOnMainThread(() -> {
+            // Set before the overlay is attached: that can run a host callback that calls disable(), which must win.
+            final Window window = activity.getWindow();
+            if (window != null) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
+
             if (hideContentOnFocusLoss) {
                 addFocusOverlay();
             } else {
                 removeFocusOverlay();
-            }
-
-            final Window window = activity.getWindow();
-            if (window != null) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             }
         });
     }
@@ -245,10 +246,11 @@ public class PrivacyScreen {
     // Returns whether the frame may be drawn. While the window must stay covered, a frame is cancelled until the
     // overlay is attached and laid out: a traversal scheduled by setContentView() can run before the posted restore.
     private boolean prepareFocusOverlayForDraw() {
-        final View overlay = focusOverlay;
-        if (overlay == null || overlay.getAlpha() == 0f || !enabled || !isActivityUsable()) {
+        if (!isFocusOverlayRequired()) {
             return true;
         }
+
+        final View overlay = focusOverlay;
 
         if (overlay.isAttachedToWindow()) {
             // Siblings can be added, or raised with elevation, without any focus change, so the stacking is
@@ -258,9 +260,25 @@ public class PrivacyScreen {
             restoreFocusOverlay(overlay);
         }
 
+        // Attaching runs host callbacks, which may have removed or replaced the overlay, so read the state again.
         // Never cancel when no layout pass can complete the overlay, or the window would freeze: focus came back,
         // or the activity content itself is hidden or outside the window and so is not drawn either.
-        return overlay.getAlpha() == 0f || !overlay.isAttachedToWindow() || !overlay.isShown() || overlay.isLaidOut();
+        if (!isFocusOverlayRequired() || !isContentShown()) {
+            return true;
+        }
+
+        // A host callback can detach the overlay again (setContentView() in onContentChanged()). The restore is not
+        // retried here, which could loop: cancelling schedules a new frame, and that frame restores the overlay.
+        return focusOverlay.isAttachedToWindow() && (!focusOverlay.isShown() || focusOverlay.isLaidOut());
+    }
+
+    private boolean isFocusOverlayRequired() {
+        return focusOverlay != null && focusOverlay.getAlpha() > 0f && enabled && isActivityUsable();
+    }
+
+    private boolean isContentShown() {
+        final View content = activity.findViewById(android.R.id.content);
+        return content != null && content.isAttachedToWindow() && content.isShown();
     }
 
     private void restoreFocusOverlay(final View detachedView) {
@@ -277,7 +295,8 @@ public class PrivacyScreen {
     }
 
     private void updateFocusOverlay(final boolean visible) {
-        if (focusOverlay == null) {
+        final View overlay = focusOverlay;
+        if (overlay == null) {
             return;
         }
 
@@ -285,8 +304,12 @@ public class PrivacyScreen {
             // Views added to the content after enable() would otherwise be drawn above the overlay,
             // and a replaced content view detaches it, so it is re-attached even while hidden.
             attachFocusOverlayOnTop();
+            if (focusOverlay != overlay) {
+                // A host callback disabled or destroyed the overlay while it was being attached.
+                return;
+            }
         }
-        focusOverlay.setAlpha(visible ? 1f : 0f);
+        overlay.setAlpha(visible ? 1f : 0f);
 
         if (!visible) {
             showSkippedPauseDialog();
@@ -310,35 +333,40 @@ public class PrivacyScreen {
     // Keeps the overlay as the last (topmost) child of its parent, and re-attaches it if the
     // content was replaced (for example by a later setContentView()).
     private void attachFocusOverlayOnTop() {
-        final ViewParent parent = focusOverlay.getParent();
+        final View overlay = focusOverlay;
+        final ViewParent parent = overlay.getParent();
         if (!(parent instanceof ViewGroup)) {
             activity.addContentView(
-                focusOverlay,
+                overlay,
                 new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             );
-            focusOverlay.bringToFront();
+            // addContentView() calls Activity.onContentChanged() synchronously, and the host may call disable() there.
+            if (focusOverlay != overlay || !enabled || !isActivityUsable()) {
+                return;
+            }
+            overlay.bringToFront();
         }
 
-        final ViewParent attachedParent = focusOverlay.getParent();
+        final ViewParent attachedParent = overlay.getParent();
         if (!(attachedParent instanceof ViewGroup)) {
             return;
         }
 
         final ViewGroup group = (ViewGroup) attachedParent;
-        if (group.getChildAt(group.getChildCount() - 1) != focusOverlay) {
-            focusOverlay.bringToFront();
+        if (group.getChildAt(group.getChildCount() - 1) != overlay) {
+            overlay.bringToFront();
         }
 
         // Child order only applies among equal Z, so an elevated sibling would still draw above the overlay.
         float maxSiblingZ = 0f;
         for (int i = 0; i < group.getChildCount(); i++) {
             final View child = group.getChildAt(i);
-            if (child != focusOverlay) {
+            if (child != overlay) {
                 maxSiblingZ = Math.max(maxSiblingZ, child.getZ());
             }
         }
-        if (focusOverlay.getZ() != maxSiblingZ + 1f) {
-            focusOverlay.setZ(maxSiblingZ + 1f);
+        if (overlay.getZ() != maxSiblingZ + 1f) {
+            overlay.setZ(maxSiblingZ + 1f);
         }
     }
 

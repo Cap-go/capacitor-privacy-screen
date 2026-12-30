@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowManager;
 import java.util.Collections;
 import java.util.List;
 import org.junit.Before;
@@ -28,12 +29,12 @@ import org.robolectric.util.ReflectionHelpers;
 @Config(sdk = 35)
 public class PrivacyScreenFocusOverlayTest {
 
-    private Activity activity;
+    private HostActivity activity;
     private PrivacyScreen privacyScreen;
 
     @Before
     public void setUp() {
-        activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity = Robolectric.buildActivity(HostActivity.class).setup().get();
         activity.setContentView(new View(activity));
         privacyScreen = new PrivacyScreen(activity);
         privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true);
@@ -197,7 +198,7 @@ public class PrivacyScreenFocusOverlayTest {
     @Test
     public void removesDecorGuardMergedWhenDecorIsAttachedAfterEnable() {
         // Capacitor plugins load in onCreate(), before the decor view is attached and its observer replaced.
-        final ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create();
+        final ActivityController<HostActivity> controller = Robolectric.buildActivity(HostActivity.class).create();
         activity = controller.get();
         activity.setContentView(new View(activity));
         privacyScreen = new PrivacyScreen(activity);
@@ -211,6 +212,87 @@ public class PrivacyScreenFocusOverlayTest {
 
         privacyScreen.disable();
         assertEquals(0, guardCount());
+    }
+
+    @Test
+    public void allowsHostToDisableWhileOverlayIsRestoredBeforeDraw() {
+        assertRemovedByHostDuringRestore(privacyScreen::disable, this::isDrawCancelled);
+        assertFalse(isWindowSecure());
+    }
+
+    @Test
+    public void allowsHostToDestroyWhileOverlayIsRestoredBeforeDraw() {
+        assertRemovedByHostDuringRestore(privacyScreen::destroy, this::isDrawCancelled);
+    }
+
+    @Test
+    public void allowsHostToDisableDuringPostedRestore() {
+        assertRemovedByHostDuringRestore(privacyScreen::disable, this::idle);
+        assertFalse(isWindowSecure());
+    }
+
+    @Test
+    public void allowsHostToDestroyDuringPostedRestore() {
+        assertRemovedByHostDuringRestore(privacyScreen::destroy, this::idle);
+    }
+
+    @Test
+    public void hostDisableWinsWhenOverlayIsRestoredByEnable() {
+        assertRemovedByHostDuringRestore(privacyScreen::disable, () -> privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true));
+        assertFalse(privacyScreen.isEnabled());
+        assertFalse(isWindowSecure());
+    }
+
+    @Test
+    public void cancelsDrawWhenHostReplacesContentDuringRestore() {
+        final View overlay = topContentChild();
+        activity.setContentView(new View(activity));
+        activity.onNextContentChanged = () -> activity.setContentView(new View(activity));
+
+        // The restore runs the host callback, which detaches the overlay again.
+        assertTrue(isDrawCancelled());
+        assertNull(activity.onNextContentChanged);
+        assertFalse(overlay.isAttachedToWindow());
+
+        // The next frame restores it, and is cancelled until the overlay is laid out.
+        assertTrue(isDrawCancelled());
+        assertSame(overlay, topContentChild());
+        idle();
+
+        assertTrue(overlay.isLaidOut());
+        assertEquals(1f, overlay.getAlpha(), 0f);
+        assertFalse(isDrawCancelled());
+        assertEquals(2, content().getChildCount());
+    }
+
+    @Test
+    public void doesNotCancelDrawWhenHostReplacesHiddenContentDuringRestore() {
+        content().setVisibility(View.GONE);
+        activity.setContentView(new View(activity));
+        activity.onNextContentChanged = () -> activity.setContentView(new View(activity));
+
+        assertFalse(isDrawCancelled());
+        assertNull(activity.onNextContentChanged);
+    }
+
+    private void assertRemovedByHostDuringRestore(final Runnable hostAction, final Runnable restore) {
+        final View overlay = topContentChild();
+        activity.setContentView(new View(activity));
+        activity.onNextContentChanged = hostAction;
+
+        restore.run();
+
+        assertNull(activity.onNextContentChanged);
+        assertNull(overlay.getParent());
+        assertEquals(0, guardCount());
+        assertFalse(isDrawCancelled());
+        idle();
+        assertNull(overlay.getParent());
+        assertEquals(1, content().getChildCount());
+    }
+
+    private boolean isWindowSecure() {
+        return (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
     }
 
     // dispatchOnPreDraw() returns true when a listener cancelled the frame.
@@ -266,5 +348,21 @@ public class PrivacyScreenFocusOverlayTest {
 
     private void idle() {
         shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    // Runs a one-shot action from onContentChanged(), which addContentView() and setContentView() call synchronously.
+    public static class HostActivity extends Activity {
+
+        Runnable onNextContentChanged;
+
+        @Override
+        public void onContentChanged() {
+            super.onContentChanged();
+            final Runnable action = onNextContentChanged;
+            onNextContentChanged = null;
+            if (action != null) {
+                action.run();
+            }
+        }
     }
 }
