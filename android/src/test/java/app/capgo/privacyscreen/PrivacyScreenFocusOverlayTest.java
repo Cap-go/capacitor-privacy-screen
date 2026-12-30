@@ -504,6 +504,69 @@ public class PrivacyScreenFocusOverlayTest {
     }
 
     @Test
+    public void hostDisableWinsWhileSecureFlagIsAdded() {
+        startDisabled();
+        activity.onNextSecureFlagAdded = privacyScreen::disable;
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        idle();
+
+        assertNull(activity.onNextSecureFlagAdded);
+        assertFalse(privacyScreen.isEnabled());
+        assertFalse(isWindowSecure());
+        assertEquals(1, content().getChildCount());
+        assertNull(ReflectionHelpers.getField(privacyScreen, "focusOverlay"));
+        assertEquals(0, guardCount());
+    }
+
+    @Test
+    public void hostEnableOptionsWinWhileSecureFlagIsAdded() {
+        startDisabled();
+        activity.onNextSecureFlagAdded = () -> privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, false);
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        idle();
+
+        assertNull(activity.onNextSecureFlagAdded);
+        assertTrue(privacyScreen.isEnabled());
+        assertTrue(isWindowSecure());
+        assertEquals(1, content().getChildCount());
+        assertEquals(0, guardCount());
+    }
+
+    @Test
+    public void hostEnableWinsWhileSecureFlagIsCleared() {
+        activity.onNextSecureFlagCleared = () -> privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true);
+
+        privacyScreen.disable();
+        idle();
+
+        assertNull(activity.onNextSecureFlagCleared);
+        assertProtectedByOneOverlay();
+    }
+
+    @Test
+    public void hostEnableWinsWhileOverlayIsRemovedByDisable() {
+        content().setOnHierarchyChangeListener(
+            new ViewGroup.OnHierarchyChangeListener() {
+                @Override
+                public void onChildViewAdded(final View parent, final View child) {}
+
+                @Override
+                public void onChildViewRemoved(final View parent, final View child) {
+                    content().setOnHierarchyChangeListener(null);
+                    privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true);
+                }
+            }
+        );
+
+        privacyScreen.disable();
+        idle();
+
+        assertProtectedByOneOverlay();
+    }
+
+    @Test
     public void ignoresEnableQueuedBeforeDestroy() throws InterruptedException {
         final View overlay = topContentChild();
 
@@ -555,6 +618,23 @@ public class PrivacyScreenFocusOverlayTest {
         privacyScreen.handleWindowFocusChanged(true);
         idle();
         assertEquals(0f, overlay.getAlpha(), 0f);
+    }
+
+    private void startDisabled() {
+        privacyScreen.disable();
+        idle();
+        assertFalse(activity.hasWindowFocus());
+        assertFalse(isWindowSecure());
+        assertEquals(1, content().getChildCount());
+    }
+
+    private void assertProtectedByOneOverlay() {
+        assertTrue(privacyScreen.isEnabled());
+        assertTrue(isWindowSecure());
+        assertEquals(2, content().getChildCount());
+        assertSame(ReflectionHelpers.getField(privacyScreen, "focusOverlay"), topContentChild());
+        assertEquals(1f, topContentChild().getAlpha(), 0f);
+        assertEquals(1, guardCount());
     }
 
     private void pauseWithoutOverlay() {
@@ -683,10 +763,13 @@ public class PrivacyScreenFocusOverlayTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
-    // Runs a one-shot action from onContentChanged(), which addContentView() and setContentView() call synchronously.
+    // Runs one-shot actions from onContentChanged(), which addContentView() and setContentView() call synchronously, and
+    // from onWindowAttributesChanged(), which addFlags() and clearFlags() call synchronously.
     public static class HostActivity extends Activity {
 
         Runnable onNextContentChanged;
+        Runnable onNextSecureFlagAdded;
+        Runnable onNextSecureFlagCleared;
         boolean windowFocused;
         // The test app has no splash drawable, and SPLASH falls back to DIM without one.
         boolean hasSplash;
@@ -708,6 +791,22 @@ public class PrivacyScreenFocusOverlayTest {
         @Override
         public boolean hasWindowFocus() {
             return windowFocused || super.hasWindowFocus();
+        }
+
+        @Override
+        public void onWindowAttributesChanged(final WindowManager.LayoutParams params) {
+            super.onWindowAttributesChanged(params);
+            final Runnable action;
+            if ((params.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0) {
+                action = onNextSecureFlagAdded;
+                onNextSecureFlagAdded = null;
+            } else {
+                action = onNextSecureFlagCleared;
+                onNextSecureFlagCleared = null;
+            }
+            if (action != null) {
+                action.run();
+            }
         }
 
         @Override

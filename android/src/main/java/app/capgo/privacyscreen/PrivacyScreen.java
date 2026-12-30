@@ -62,6 +62,9 @@ public class PrivacyScreen {
     };
     // Main thread only. Set once by destroy(), which is final: UI work queued before it or requested later is ignored.
     private boolean destroyed;
+    // Main thread only. Counts the enable() and disable() work that has started. Changing window flags or views runs host
+    // callbacks synchronously, and one that calls enable() or disable() must win over the call it interrupted.
+    private int latestRequest;
     // Main thread only. Set between handleOnPause() and handleOnResume().
     private boolean paused;
     // DIM or SPLASH dialog skipped on pause because the focus overlay was visible; shown if the
@@ -85,6 +88,7 @@ public class PrivacyScreen {
         this.dimBackground = dimBackground;
         this.privacyModeOnActivityHidden = privacyModeOnActivityHidden;
         runOnMainThread(() -> {
+            final int request = ++latestRequest;
             // The mode can change while paused under the overlay: the dialog shown once the overlay hides must use
             // the new mode, and NONE clears it. Done first because removeFocusOverlay() below can show that dialog.
             // The host can have detached the overlay for a moment, so its attachment is not checked here.
@@ -96,6 +100,9 @@ public class PrivacyScreen {
             final Window window = activity.getWindow();
             if (window != null) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
+            if (request != latestRequest) {
+                return;
             }
 
             if (hideContentOnFocusLoss) {
@@ -110,14 +117,19 @@ public class PrivacyScreen {
         enabled = false;
         privacyModeOnActivityHidden = PrivacyMode.NONE;
         runOnMainThread(() -> {
+            final int request = ++latestRequest;
             skippedPauseMode = PrivacyMode.NONE;
+            dismissPrivacyDialog();
             removeFocusOverlay();
+            if (request != latestRequest) {
+                return;
+            }
 
+            // Last, so a host callback that calls enable() keeps everything it set up.
             final Window window = activity.getWindow();
             if (window != null) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             }
-            dismissPrivacyDialog();
         });
     }
 
@@ -242,8 +254,8 @@ public class PrivacyScreen {
     }
 
     private void addFocusOverlay() {
-        // Adding FLAG_SECURE in enable() runs a host callback, which may have destroyed the plugin.
-        if (destroyed) {
+        // Adding FLAG_SECURE in enable() runs a host callback, which may have disabled or destroyed the plugin.
+        if (destroyed || !enabled) {
             return;
         }
 
@@ -437,18 +449,20 @@ public class PrivacyScreen {
     }
 
     private void removeFocusOverlay() {
-        if (focusOverlay == null) {
+        final View overlay = focusOverlay;
+        if (overlay == null) {
             return;
         }
 
         removingFocusOverlay = true;
-        focusOverlay.removeOnAttachStateChangeListener(focusOverlayAttachListener);
+        overlay.removeOnAttachStateChangeListener(focusOverlayAttachListener);
         removeFocusOverlayGuard();
-        final ViewParent parent = focusOverlay.getParent();
-        if (parent instanceof ViewGroup) {
-            ((ViewGroup) parent).removeView(focusOverlay);
-        }
+        // Cleared before the view is removed: a host callback there can call enable(), which must create a new overlay.
         focusOverlay = null;
+        final ViewParent parent = overlay.getParent();
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(overlay);
+        }
         removingFocusOverlay = false;
         showSkippedPauseDialog();
     }
