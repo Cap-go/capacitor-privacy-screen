@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
+import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
@@ -28,6 +29,23 @@ public class PrivacyScreen {
     private volatile PrivacyMode privacyModeOnActivityHidden = PrivacyMode.NONE;
     private PrivacyScreenDialog dialog;
     private View focusOverlay;
+    // Main thread only. True while removeFocusOverlay() detaches the overlay on purpose.
+    private boolean removingFocusOverlay;
+    // Re-attaches the overlay when the host detaches it, for example with setContentView() while unfocused:
+    // no focus change follows that would restore it.
+    private final View.OnAttachStateChangeListener focusOverlayAttachListener = new View.OnAttachStateChangeListener() {
+        @Override
+        public void onViewAttachedToWindow(final View view) {}
+
+        @Override
+        public void onViewDetachedFromWindow(final View view) {
+            if (removingFocusOverlay || !enabled || !isActivityUsable()) {
+                return;
+            }
+            // The view hierarchy must not be changed while it is dispatching the detach.
+            new Handler(Looper.getMainLooper()).post(() -> restoreFocusOverlay(view));
+        }
+    };
     // Main thread only. Set between handleOnPause() and handleOnResume().
     private boolean paused;
     // DIM or SPLASH dialog skipped on pause because the focus overlay was visible; shown if the
@@ -210,7 +228,21 @@ public class PrivacyScreen {
         focusOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         // The overlay is raised with Z only for draw order, so it must not cast a shadow.
         focusOverlay.setOutlineProvider(null);
+        focusOverlay.addOnAttachStateChangeListener(focusOverlayAttachListener);
         attachFocusOverlayOnTop();
+    }
+
+    private void restoreFocusOverlay(final View detachedView) {
+        if (focusOverlay != detachedView || removingFocusOverlay || !enabled || !isActivityUsable()) {
+            return;
+        }
+
+        // A detached ancestor leaves the overlay with a parent that is no longer in the window.
+        final ViewParent parent = detachedView.getParent();
+        if (!detachedView.isAttachedToWindow() && parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(detachedView);
+        }
+        updateFocusOverlay(!activity.hasWindowFocus() && !activity.isInMultiWindowMode());
     }
 
     private void updateFocusOverlay(final boolean visible) {
@@ -286,11 +318,14 @@ public class PrivacyScreen {
             return;
         }
 
+        removingFocusOverlay = true;
+        focusOverlay.removeOnAttachStateChangeListener(focusOverlayAttachListener);
         final ViewParent parent = focusOverlay.getParent();
         if (parent instanceof ViewGroup) {
             ((ViewGroup) parent).removeView(focusOverlay);
         }
         focusOverlay = null;
+        removingFocusOverlay = false;
         showSkippedPauseDialog();
     }
 

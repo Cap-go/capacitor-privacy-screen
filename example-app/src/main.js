@@ -16,12 +16,15 @@ const versionButton = document.getElementById('get-version');
 const blurEffectSelect = document.getElementById('blur-effect');
 const hideContentOnFocusLossToggle = document.getElementById('hide-content-on-focus-loss');
 const HIDE_CONTENT_ON_FOCUS_LOSS_KEY = 'hideContentOnFocusLoss';
-// Storage can be denied by browser policy (SecurityError), so the toggle falls back to off.
-try {
-  hideContentOnFocusLossToggle.checked = localStorage.getItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY) === 'true';
-} catch {
-  hideContentOnFocusLossToggle.checked = false;
-}
+// Returns null when no choice was saved. Storage can be denied by browser policy (SecurityError).
+const readStoredHideContentOnFocusLoss = () => {
+  try {
+    return localStorage.getItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY);
+  } catch {
+    return null;
+  }
+};
+hideContentOnFocusLossToggle.checked = readStoredHideContentOnFocusLoss() === 'true';
 
 // Last state the user asked for. Set synchronously on click so a blur-effect change made while a
 // disable() call is still pending can never re-enable protection.
@@ -142,12 +145,17 @@ versionButton.addEventListener('click', async () => {
 
 // Native keeps its options across a web reload, so on Android, once the state is known, apply the
 // restored hideContentOnFocusLoss toggle if protection is already on. Skipped if an Enable/Disable
-// click happened meanwhile. Not done on iOS: the blur select is not persisted, so a startup enable()
+// click happened meanwhile. Not done without a saved toggle choice, so the toggle's default never replaces
+// the android options from the native config. Not done on iOS: the blur select is not persisted, so a startup enable()
 // would replace a configured ios.blurEffect with the select's default.
 const initialize = async () => {
   const generation = requestGeneration;
   await refreshStatus();
-  if (Capacitor.getPlatform() === 'android' && generation === requestGeneration) {
+  if (
+    Capacitor.getPlatform() === 'android' &&
+    generation === requestGeneration &&
+    readStoredHideContentOnFocusLoss() !== null
+  ) {
     await reapplyOptions();
   }
 };
