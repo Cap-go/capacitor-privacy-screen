@@ -83,6 +83,12 @@ public class PrivacyScreen {
         this.dimBackground = dimBackground;
         this.privacyModeOnActivityHidden = privacyModeOnActivityHidden;
         runOnMainThread(() -> {
+            // The mode can change while paused under the overlay: the dialog shown once the overlay hides must use
+            // the new mode, and NONE clears it. Done first because removeFocusOverlay() below can show that dialog.
+            if (paused && (skippedPauseMode != PrivacyMode.NONE || isFocusOverlayVisible())) {
+                skippedPauseMode = privacyModeOnActivityHidden;
+            }
+
             // Set before the overlay is attached: that can run a host callback that calls disable(), which must win.
             final Window window = activity.getWindow();
             if (window != null) {
@@ -166,6 +172,9 @@ public class PrivacyScreen {
 
     public void destroy() {
         runOnMainThread(() -> {
+            // Recreation destroys the plugin while the activity still counts as usable, so removing the overlay
+            // would show the skipped pause dialog only to dismiss it right away.
+            skippedPauseMode = PrivacyMode.NONE;
             removeFocusOverlay();
             dismissPrivacyDialog();
         });

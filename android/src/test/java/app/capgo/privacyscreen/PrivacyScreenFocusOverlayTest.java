@@ -9,6 +9,10 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.content.res.Resources;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +27,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
@@ -337,6 +342,91 @@ public class PrivacyScreenFocusOverlayTest {
         return replacements;
     }
 
+    @Test
+    public void doesNotShowSkippedPauseDialogOnDestroy() {
+        pauseWhileCovered(PrivacyScreen.PrivacyMode.DIM);
+
+        // Recreation destroys the plugin before the activity itself is marked as destroyed.
+        assertFalse(activity.isFinishing());
+        assertFalse(activity.isDestroyed());
+        privacyScreen.destroy();
+        idle();
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+        assertEquals(1, content().getChildCount());
+    }
+
+    @Test
+    public void doesNotShowSkippedPauseDialogWhenModeChangesToNoneWhilePaused() {
+        pauseWhileCovered(PrivacyScreen.PrivacyMode.DIM);
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true);
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void showsNewPauseModeWhenModeChangesWhilePaused() {
+        pauseWhileCovered(PrivacyScreen.PrivacyMode.DIM);
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.SPLASH, true);
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+
+        assertPauseDialogShown(false);
+    }
+
+    @Test
+    public void showsNewPauseModeWhenOverlayIsRemovedByTheSameEnableWhilePaused() {
+        pauseWhileCovered(PrivacyScreen.PrivacyMode.SPLASH);
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, false);
+        idle();
+
+        assertPauseDialogShown(true);
+    }
+
+    @Test
+    public void showsPauseModeSetFromNoneWhilePaused() {
+        pauseWhileCovered(PrivacyScreen.PrivacyMode.NONE);
+
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+
+        assertPauseDialogShown(true);
+    }
+
+    @Test
+    public void doesNotShowPauseDialogWhenModeChangesWhileResumed() {
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    private void pauseWhileCovered(final PrivacyScreen.PrivacyMode mode) {
+        activity.hasSplash = true;
+        privacyScreen.enable(false, mode, true);
+        privacyScreen.handleOnPause();
+        idle();
+        assertEquals(1f, topContentChild().getAlpha(), 0f);
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    private void assertPauseDialogShown(final boolean dim) {
+        assertEquals(1, ShadowDialog.getShownDialogs().size());
+        final Dialog dialog = ShadowDialog.getLatestDialog();
+        assertTrue(dialog.isShowing());
+        final ViewGroup dialogContent = dialog.findViewById(android.R.id.content);
+        final ColorDrawable background = (ColorDrawable) dialogContent.getChildAt(0).getBackground();
+        assertEquals(dim ? 0xE6000000 : Color.WHITE, background.getColor());
+    }
+
     private void assertRemovedByHostDuringRestore(final Runnable hostAction, final Runnable restore) {
         final View overlay = topContentChild();
         activity.setContentView(new View(activity));
@@ -417,6 +507,22 @@ public class PrivacyScreenFocusOverlayTest {
 
         Runnable onNextContentChanged;
         boolean windowFocused;
+        // The test app has no splash drawable, and SPLASH falls back to DIM without one.
+        boolean hasSplash;
+
+        @Override
+        public Resources getResources() {
+            final Resources resources = super.getResources();
+            if (!hasSplash) {
+                return resources;
+            }
+            return new Resources(resources.getAssets(), resources.getDisplayMetrics(), resources.getConfiguration()) {
+                @Override
+                public int getIdentifier(final String name, final String defType, final String defPackage) {
+                    return "splash".equals(name) ? android.R.drawable.ic_menu_camera : super.getIdentifier(name, defType, defPackage);
+                }
+            };
+        }
 
         @Override
         public boolean hasWindowFocus() {

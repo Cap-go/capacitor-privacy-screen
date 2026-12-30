@@ -8,6 +8,9 @@ on:
     branches: [ main ]
   workflow_call:  # Allow this workflow to be called by other workflows
 
+permissions:
+  contents: read
+
 jobs:
   guard_swiftpm_version:
     runs-on: ubuntu-latest
@@ -150,9 +153,20 @@ jobs:
           distribution: 'zulu'
           java-version: '21'
       - name: Install Maestro CLI
+        env:
+          # Update the version and the digest of the release maestro.zip together.
+          MAESTRO_VERSION: 2.12.1
+          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
         run: |
-          export MAESTRO_VERSION=2.12.1
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          set -euo pipefail
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "${MAESTRO_SHA256}  $archive" | sha256sum -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/maestro-cli"
+          rm -rf "$HOME/.maestro"
+          mv "$RUNNER_TEMP/maestro-cli/maestro" "$HOME/.maestro"
+          rm -rf "$archive" "$RUNNER_TEMP/maestro-cli"
+          MAESTRO_CLI_NO_ANALYTICS=1 "$HOME/.maestro/bin/maestro" --version
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Build example app APK
         run: |
@@ -202,9 +216,20 @@ jobs:
         with:
           node-version: 24.x
       - name: Install Maestro CLI
+        env:
+          # Update the version and the digest of the release maestro.zip together.
+          MAESTRO_VERSION: 2.12.1
+          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
         run: |
-          export MAESTRO_VERSION=2.12.1
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          set -euo pipefail
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "${MAESTRO_SHA256}  $archive" | shasum -a 256 -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/maestro-cli"
+          rm -rf "$HOME/.maestro"
+          mv "$RUNNER_TEMP/maestro-cli/maestro" "$HOME/.maestro"
+          rm -rf "$archive" "$RUNNER_TEMP/maestro-cli"
+          MAESTRO_CLI_NO_ANALYTICS=1 "$HOME/.maestro/bin/maestro" --version
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Build example app for the simulator
         run: |
