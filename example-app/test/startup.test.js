@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
-const configuredAndroid = { dimBackground: true, privacyModeOnActivityHidden: 'splash' };
+const configuredAndroid = { dimBackground: true, privacyModeOnActivityHidden: 'splash', hideContentOnFocusLoss: true };
 const enableCalls = [];
 let stored;
 
@@ -21,13 +21,27 @@ mock.module('@capgo/capacitor-privacy-screen', () => ({
   },
 }));
 
-const element = () => ({ dataset: {}, value: 'none', checked: false, addEventListener: () => {} });
-globalThis.document = { getElementById: element };
+let elements;
+const element = () => {
+  const listeners = {};
+  return {
+    dataset: {},
+    value: 'none',
+    checked: false,
+    addEventListener: (type, listener) => {
+      listeners[type] = listener;
+    },
+    dispatch: (type) => listeners[type](),
+  };
+};
+globalThis.document = { getElementById: (id) => (elements[id] ??= element()) };
 globalThis.localStorage = { getItem: () => stored };
 
 describe('startup with a saved hideContentOnFocusLoss toggle', () => {
   beforeEach(() => {
     enableCalls.length = 0;
+    elements = {};
+    configuredAndroid.hideContentOnFocusLoss = true;
   });
 
   for (const saved of ['true', 'false']) {
@@ -38,6 +52,32 @@ describe('startup with a saved hideContentOnFocusLoss toggle', () => {
 
       expect(enableCalls).toHaveLength(1);
       expect(enableCalls[0].android).toEqual({ ...configuredAndroid, hideContentOnFocusLoss: saved === 'true' });
+    });
+  }
+
+  // The page is imported once per case, so each query string must be unique.
+  for (const { saved, configured, expected } of [
+    { saved: null, configured: true, expected: true },
+    { saved: null, configured: undefined, expected: false },
+    { saved: 'true', configured: false, expected: true },
+    { saved: 'false', configured: true, expected: false },
+  ]) {
+    test(`blur change sends ${expected} with saved ${saved} and configured ${configured}`, async () => {
+      stored = saved;
+      configuredAndroid.hideContentOnFocusLoss = configured;
+      await import(`../src/main.js?blur&saved=${saved}&configured=${configured}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // Without a saved choice startup must leave the native options alone.
+      expect(enableCalls).toHaveLength(saved === null ? 0 : 1);
+      expect(elements['hide-content-on-focus-loss'].checked).toBe(expected);
+
+      elements['blur-effect'].value = 'dark';
+      await elements['blur-effect'].dispatch('change');
+
+      expect(enableCalls.at(-1)).toEqual({
+        android: { ...configuredAndroid, hideContentOnFocusLoss: expected },
+        ios: { blurEffect: 'dark' },
+      });
     });
   }
 });

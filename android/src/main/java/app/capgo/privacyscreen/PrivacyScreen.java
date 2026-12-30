@@ -32,26 +32,22 @@ public class PrivacyScreen {
     private View focusOverlay;
     // Main thread only. True while removeFocusOverlay() detaches the overlay on purpose.
     private boolean removingFocusOverlay;
-    // Siblings can be added, or raised with elevation, while the overlay is visible without any focus change,
-    // so its stacking is reconciled before each frame. Nothing is mutated while it is already on top.
-    private final ViewTreeObserver.OnPreDrawListener focusOverlayPreDrawListener = () -> {
-        if (isFocusOverlayVisible()) {
-            attachFocusOverlayOnTop();
-        }
-        return true;
-    };
+    // The window-wide observer that holds the pre-draw guard, kept so the guard can be removed again.
+    private ViewTreeObserver focusOverlayGuardObserver;
+    // Registered on the decor view for as long as the overlay exists, so it keeps running while the host has
+    // detached the overlay. Returning false cancels the frame and schedules another layout pass.
+    private final ViewTreeObserver.OnPreDrawListener focusOverlayPreDrawListener = this::prepareFocusOverlayForDraw;
     // Re-attaches the overlay when the host detaches it, for example with setContentView() while unfocused:
     // no focus change follows that would restore it.
     private final View.OnAttachStateChangeListener focusOverlayAttachListener = new View.OnAttachStateChangeListener() {
         @Override
         public void onViewAttachedToWindow(final View view) {
-            removeFocusOverlayPreDrawListener(view);
-            view.getViewTreeObserver().addOnPreDrawListener(focusOverlayPreDrawListener);
+            // A decor view that was not attached yet hands its listeners to a new observer, so track the live one.
+            addFocusOverlayGuard();
         }
 
         @Override
         public void onViewDetachedFromWindow(final View view) {
-            removeFocusOverlayPreDrawListener(view);
             if (removingFocusOverlay || !enabled || !isActivityUsable()) {
                 return;
             }
@@ -242,7 +238,29 @@ public class PrivacyScreen {
         // The overlay is raised with Z only for draw order, so it must not cast a shadow.
         focusOverlay.setOutlineProvider(null);
         focusOverlay.addOnAttachStateChangeListener(focusOverlayAttachListener);
+        addFocusOverlayGuard();
         attachFocusOverlayOnTop();
+    }
+
+    // Returns whether the frame may be drawn. While the window must stay covered, a frame is cancelled until the
+    // overlay is attached and laid out: a traversal scheduled by setContentView() can run before the posted restore.
+    private boolean prepareFocusOverlayForDraw() {
+        final View overlay = focusOverlay;
+        if (overlay == null || overlay.getAlpha() == 0f || !enabled || !isActivityUsable()) {
+            return true;
+        }
+
+        if (overlay.isAttachedToWindow()) {
+            // Siblings can be added, or raised with elevation, without any focus change, so the stacking is
+            // reconciled before each frame. Nothing is mutated while the overlay is already on top.
+            attachFocusOverlayOnTop();
+        } else {
+            restoreFocusOverlay(overlay);
+        }
+
+        // Never cancel when no layout pass can complete the overlay, or the window would freeze: focus came back,
+        // or the activity content itself is hidden or outside the window and so is not drawn either.
+        return overlay.getAlpha() == 0f || !overlay.isAttachedToWindow() || !overlay.isShown() || overlay.isLaidOut();
     }
 
     private void restoreFocusOverlay(final View detachedView) {
@@ -324,8 +342,29 @@ public class PrivacyScreen {
         }
     }
 
-    private void removeFocusOverlayPreDrawListener(final View overlay) {
-        overlay.getViewTreeObserver().removeOnPreDrawListener(focusOverlayPreDrawListener);
+    private void addFocusOverlayGuard() {
+        removeFocusOverlayGuard();
+        final Window window = activity.getWindow();
+        if (window != null) {
+            focusOverlayGuardObserver = window.getDecorView().getViewTreeObserver();
+            focusOverlayGuardObserver.addOnPreDrawListener(focusOverlayPreDrawListener);
+        }
+    }
+
+    private void removeFocusOverlayGuard() {
+        removeFocusOverlayGuard(focusOverlayGuardObserver);
+        focusOverlayGuardObserver = null;
+        // The stored observer is dead if its listeners were merged when the decor view was attached.
+        final Window window = activity.getWindow();
+        if (window != null) {
+            removeFocusOverlayGuard(window.getDecorView().getViewTreeObserver());
+        }
+    }
+
+    private void removeFocusOverlayGuard(final ViewTreeObserver observer) {
+        if (observer != null && observer.isAlive()) {
+            observer.removeOnPreDrawListener(focusOverlayPreDrawListener);
+        }
     }
 
     private boolean isFocusOverlayAttached() {
@@ -339,7 +378,7 @@ public class PrivacyScreen {
 
         removingFocusOverlay = true;
         focusOverlay.removeOnAttachStateChangeListener(focusOverlayAttachListener);
-        removeFocusOverlayPreDrawListener(focusOverlay);
+        removeFocusOverlayGuard();
         final ViewParent parent = focusOverlay.getParent();
         if (parent instanceof ViewGroup) {
             ((ViewGroup) parent).removeView(focusOverlay);

@@ -21,12 +21,23 @@ app_id="app.capgo.privacyscreen.example"
 
 adb_() { adb ${MAESTRO_DEVICE:+-s "$MAESTRO_DEVICE"} "$@"; }
 
+# Keeps what is needed to explain a failure: a Maestro "Unknown error" says nothing about its cause.
+collect_failure() {
+  local label="$1"
+  [ "$platform" = android ] || return 0
+  adb_ logcat -d -b main,system,crash >"$out/$label-logcat.txt" 2>&1 || true
+  adb_ shell dumpsys activity activities >"$out/$label-activities.txt" 2>&1 || true
+}
+
+# --flatten-debug-output writes maestro.log directly in <name>-debug. The default is a hidden .maestro directory,
+# which actions/upload-artifact skips.
 run_flow() {
   local name="$1"
-  if (cd "$out" && maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$root/.maestro/$name.yaml" --format junit --output "$out/$name.xml" --debug-output "$out/$name-debug" >"$out/$name.log" 2>&1); then
+  if (cd "$out" && maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$root/.maestro/$name.yaml" --format junit --output "$out/$name.xml" --debug-output "$out/$name-debug" --flatten-debug-output >"$out/$name.log" 2>&1); then
     echo "PASS flow $name"
   else
     echo "FAIL flow $name (see $out/$name.log)"
+    collect_failure "$name"
     status=1
   fi
 }
@@ -74,6 +85,7 @@ expect_state() {
     echo "PASS state $label: $got"
   else
     echo "FAIL state $label: got '$got', want '$want'"
+    collect_failure "state-$label"
     status=1
   fi
 }

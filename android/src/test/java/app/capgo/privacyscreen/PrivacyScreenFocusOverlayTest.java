@@ -12,12 +12,17 @@ import android.app.Activity;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import java.util.Collections;
+import java.util.List;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -112,6 +117,120 @@ public class PrivacyScreenFocusOverlayTest {
 
         assertNull(overlay.getParent());
         assertEquals(z, overlay.getZ(), 0f);
+    }
+
+    @Test
+    public void cancelsDrawOfReplacedContentUntilOverlayIsLaidOut() {
+        final View overlay = topContentChild();
+
+        activity.setContentView(new View(activity));
+        assertFalse(overlay.isAttachedToWindow());
+
+        // The traversal scheduled by setContentView() reaches pre-draw before the posted restore runs.
+        assertTrue(isDrawCancelled());
+        assertSame(overlay, topContentChild());
+        assertFalse(overlay.isLaidOut());
+        assertTrue(isDrawCancelled());
+
+        idle();
+
+        assertTrue(overlay.isLaidOut());
+        assertEquals(1f, overlay.getAlpha(), 0f);
+        assertFalse(isDrawCancelled());
+        assertEquals(2, content().getChildCount());
+    }
+
+    @Test
+    public void doesNotCancelDrawWhenFocusReturnsWhileDetached() {
+        final View overlay = topContentChild();
+
+        activity.setContentView(new View(activity));
+        privacyScreen.handleWindowFocusChanged(true);
+
+        assertEquals(0f, overlay.getAlpha(), 0f);
+        assertFalse(isDrawCancelled());
+    }
+
+    @Test
+    public void doesNotCancelDrawForeverWhenContentIsNotDrawn() {
+        content().setVisibility(View.GONE);
+        activity.setContentView(new View(activity));
+
+        assertFalse(isDrawCancelled());
+    }
+
+    @Test
+    public void removesDecorGuardOnDisable() {
+        assertEquals(1, guardCount());
+
+        activity.setContentView(new View(activity));
+        privacyScreen.disable();
+
+        assertEquals(0, guardCount());
+        assertFalse(isDrawCancelled());
+        idle();
+        assertEquals(0, guardCount());
+        assertEquals(1, content().getChildCount());
+    }
+
+    @Test
+    public void removesDecorGuardOnDestroy() {
+        activity.setContentView(new View(activity));
+        privacyScreen.destroy();
+
+        assertEquals(0, guardCount());
+        assertFalse(isDrawCancelled());
+        idle();
+        assertEquals(0, guardCount());
+        assertEquals(1, content().getChildCount());
+    }
+
+    @Test
+    public void keepsOneDecorGuardWhenEnabledAgain() {
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true);
+        activity.setContentView(new View(activity));
+        idle();
+
+        assertEquals(1, guardCount());
+    }
+
+    @Test
+    public void removesDecorGuardMergedWhenDecorIsAttachedAfterEnable() {
+        // Capacitor plugins load in onCreate(), before the decor view is attached and its observer replaced.
+        final ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create();
+        activity = controller.get();
+        activity.setContentView(new View(activity));
+        privacyScreen = new PrivacyScreen(activity);
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true);
+        final ViewTreeObserver beforeAttach = decorObserver();
+
+        controller.start().resume().visible();
+        idle();
+        assertFalse(beforeAttach.isAlive());
+        assertEquals(1, guardCount());
+
+        privacyScreen.disable();
+        assertEquals(0, guardCount());
+    }
+
+    // dispatchOnPreDraw() returns true when a listener cancelled the frame.
+    private boolean isDrawCancelled() {
+        return decorObserver().dispatchOnPreDraw();
+    }
+
+    private ViewTreeObserver decorObserver() {
+        return activity.getWindow().getDecorView().getViewTreeObserver();
+    }
+
+    // ViewTreeObserver has no public accessor for its listeners.
+    private int guardCount() {
+        final Object guard = ReflectionHelpers.getField(privacyScreen, "focusOverlayPreDrawListener");
+        final Object listeners = ReflectionHelpers.getField(decorObserver(), "mOnPreDrawListeners");
+        if (listeners == null) {
+            return 0;
+        }
+        final List<?> registered = ReflectionHelpers.callInstanceMethod(listeners, "getArray");
+        return Collections.frequency(registered, guard);
     }
 
     private View addSibling(final float elevation) {

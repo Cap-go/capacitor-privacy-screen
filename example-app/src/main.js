@@ -25,7 +25,13 @@ const readStoredHideContentOnFocusLoss = () => {
     return null;
   }
 };
-hideContentOnFocusLossToggle.checked = readStoredHideContentOnFocusLoss() === 'true';
+// Without a saved choice, show the configured value: every enable() call sends this checkbox, so a wrong
+// default would turn off the configured protection when another control (blur effect) changes.
+const storedHideContentOnFocusLoss = readStoredHideContentOnFocusLoss();
+hideContentOnFocusLossToggle.checked =
+  storedHideContentOnFocusLoss === null
+    ? config.plugins?.PrivacyScreen?.android?.hideContentOnFocusLoss === true
+    : storedHideContentOnFocusLoss === 'true';
 
 // Last state the user asked for. Set synchronously on click so a blur-effect change made while a
 // disable() call is still pending can never re-enable protection.
