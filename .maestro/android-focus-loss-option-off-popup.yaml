@@ -1,0 +1,12 @@
+# Refs #20: failure case, hideContentOnFocusLoss OFF (the default). Protection is enabled without the option,
+# then the popup takes focus. No overlay must be attached, because the option is opt-in.
+appId: app.capgo.privacyscreen.example
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Privacy screen control panel'
+- assertVisible: 'Disabled'
+- tapOn: 'Enable protection'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'
+- tapOn: 'Launch screen.*'

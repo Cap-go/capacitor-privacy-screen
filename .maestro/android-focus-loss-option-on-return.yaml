@@ -1,0 +1,10 @@
+# Refs #20: focus returns (popup dismissed). The app must stay usable and protected, and the overlay stays
+# attached but hidden (asserted by the runner). Continues android-focus-loss-option-on-popup.yaml.
+appId: app.capgo.privacyscreen.example
+---
+- pressKey: Back
+- assertVisible: 'Privacy screen control panel'
+- assertVisible: 'Enabled'
+- tapOn: 'Refresh'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'

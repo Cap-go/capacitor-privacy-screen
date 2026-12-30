@@ -1,0 +1,6 @@
+# Refs #20: Disable removes the overlay (asserted by the runner). Continues android-focus-loss-toggle-on-again.yaml.
+appId: app.capgo.privacyscreen.example
+---
+- tapOn: 'Disable protection'
+- assertVisible: 'Disabled'
+- assertNotVisible: 'Error.*'

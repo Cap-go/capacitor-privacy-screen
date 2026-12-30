@@ -1,0 +1,9 @@
+# Refs #20: with protection already enabled and the option off, checking the toggle re-applies the options at
+# runtime: the overlay is attached without pressing Enable again. Continues android-focus-loss-option-off-popup.yaml.
+appId: app.capgo.privacyscreen.example
+---
+- pressKey: Back
+- assertVisible: 'Privacy screen control panel'
+- tapOn: 'Hide content on focus loss.*'
+- assertVisible: 'Enabled'
+- assertNotVisible: 'Error.*'

@@ -4,6 +4,7 @@ const CapacitorUpdater = {
 };
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
+import config from '../capacitor.config';
 import './style.css';
 import { PrivacyScreen } from '@capgo/capacitor-privacy-screen';
 
@@ -14,11 +15,29 @@ const disableButton = document.getElementById('disable-protection');
 const refreshButton = document.getElementById('refresh-status');
 const versionButton = document.getElementById('get-version');
 const blurEffectSelect = document.getElementById('blur-effect');
+const hideContentOnFocusLossToggle = document.getElementById('hide-content-on-focus-loss');
+const HIDE_CONTENT_ON_FOCUS_LOSS_KEY = 'hideContentOnFocusLoss';
+// Returns null when no choice was saved. Storage can be denied by browser policy (SecurityError).
+const readStoredHideContentOnFocusLoss = () => {
+  try {
+    return localStorage.getItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY);
+  } catch {
+    return null;
+  }
+};
+// Without a saved choice, show the configured value: every enable() call sends this checkbox, so a wrong
+// default would turn off the configured protection when another control (blur effect) changes.
+const storedHideContentOnFocusLoss = readStoredHideContentOnFocusLoss();
+hideContentOnFocusLossToggle.checked =
+  storedHideContentOnFocusLoss === null
+    ? config.plugins?.PrivacyScreen?.android?.hideContentOnFocusLoss === true
+    : storedHideContentOnFocusLoss === 'true';
 
 // Last state the user asked for. Set synchronously on click so a blur-effect change made while a
 // disable() call is still pending can never re-enable protection.
 let protectionRequested = false;
-// Bumped on every Enable/Disable click so a refresh that started earlier cannot overwrite the request.
+// Bumped on every enable/disable request so a refresh or request that started earlier cannot
+// overwrite the newer one.
 let requestGeneration = 0;
 
 const setOutput = (value) => {
@@ -29,6 +48,13 @@ const setStatus = (enabled) => {
   statusBadge.textContent = enabled ? 'Enabled' : 'Disabled';
   statusBadge.dataset.enabled = String(enabled);
 };
+
+// enable() replaces every android option, and omitted ones fall back to their defaults, so keep the ones
+// set in the native config and only override the option this page controls.
+const enableOptions = () => ({
+  android: { ...config.plugins?.PrivacyScreen?.android, hideContentOnFocusLoss: hideContentOnFocusLossToggle.checked },
+  ios: { blurEffect: blurEffectSelect.value },
+});
 
 const refreshStatus = async () => {
   const generation = requestGeneration;
@@ -61,43 +87,61 @@ const resyncAfterFailure = async () => {
   }
 };
 
-enableButton.addEventListener('click', async () => {
-  protectionRequested = true;
+// Runs one enable/disable request. A result that completes after a newer request started is
+// discarded, so a late enable() can never overwrite the status of a later disable() (or the reverse).
+const runProtectionRequest = async (request) => {
   requestGeneration += 1;
+  const generation = requestGeneration;
   try {
-    const result = await PrivacyScreen.enable({ ios: { blurEffect: blurEffectSelect.value } });
+    const result = await request();
+    if (generation !== requestGeneration) {
+      return;
+    }
     setStatus(result.enabled);
     setOutput(result);
   } catch (error) {
+    if (generation !== requestGeneration) {
+      return;
+    }
     setOutput(`Error: ${error?.message ?? error}`);
     await resyncAfterFailure();
   }
+};
+
+enableButton.addEventListener('click', async () => {
+  protectionRequested = true;
+  await runProtectionRequest(() => PrivacyScreen.enable(enableOptions()));
 });
 
 disableButton.addEventListener('click', async () => {
   protectionRequested = false;
-  requestGeneration += 1;
-  try {
-    const result = await PrivacyScreen.disable();
-    setStatus(result.enabled);
-    setOutput(result);
-  } catch (error) {
-    setOutput(`Error: ${error?.message ?? error}`);
-    await resyncAfterFailure();
-  }
+  await runProtectionRequest(() => PrivacyScreen.disable());
 });
 
-blurEffectSelect.addEventListener('change', async () => {
+// Re-apply the options while protection is on, so a changed control takes effect right away.
+const reapplyOptions = async () => {
   if (!protectionRequested) {
     return;
   }
+  await runProtectionRequest(() => PrivacyScreen.enable(enableOptions()));
+};
+
+blurEffectSelect.addEventListener('change', reapplyOptions);
+
+hideContentOnFocusLossToggle.addEventListener('change', async () => {
+  const checked = hideContentOnFocusLossToggle.checked;
   try {
-    const result = await PrivacyScreen.enable({ ios: { blurEffect: blurEffectSelect.value } });
-    setStatus(result.enabled);
-    setOutput(result);
+    localStorage.setItem(HIDE_CONTENT_ON_FOCUS_LOSS_KEY, String(checked));
   } catch (error) {
-    setOutput(`Error: ${error?.message ?? error}`);
-    await resyncAfterFailure();
+    // Keep the checkbox, native and the value a reload restores aligned: revert and apply nothing.
+    hideContentOnFocusLossToggle.checked = !checked;
+    setOutput(`Error: could not save hideContentOnFocusLoss, option not changed: ${error?.message ?? error}`);
+    return;
+  }
+  // The option is Android only. enable() also sends the blur select, which does not reflect a configured
+  // ios.blurEffect, so re-applying on iOS would replace that value for nothing.
+  if (Capacitor.getPlatform() === 'android') {
+    await reapplyOptions();
   }
 });
 
@@ -112,7 +156,25 @@ versionButton.addEventListener('click', async () => {
   }
 });
 
-refreshStatus();
+// Native keeps its options across a web reload, so on Android, once the state is known, apply the
+// restored hideContentOnFocusLoss toggle if protection is already on. enableOptions() keeps the other android
+// options from the native config. Skipped if an Enable/Disable
+// click happened meanwhile. Not done without a saved toggle choice, so the toggle's default never replaces
+// a configured hideContentOnFocusLoss. Not done on iOS: the blur select is not persisted, so a startup enable()
+// would replace a configured ios.blurEffect with the select's default.
+const initialize = async () => {
+  const generation = requestGeneration;
+  await refreshStatus();
+  if (
+    Capacitor.getPlatform() === 'android' &&
+    generation === requestGeneration &&
+    readStoredHideContentOnFocusLoss() !== null
+  ) {
+    await reapplyOptions();
+  }
+};
+
+initialize();
 
 if (Capacitor.isNativePlatform()) {
   // launchAutoHide is false in capacitor.config.ts, so the demo must hide the splash itself.
