@@ -118,7 +118,7 @@ disableButton.addEventListener('click', async () => {
   await runProtectionRequest(() => PrivacyScreen.disable());
 });
 
-// Re-apply the options while protection is on, so either control takes effect right away.
+// Re-apply the options while protection is on, so a changed control takes effect right away.
 const reapplyOptions = async () => {
   if (!protectionRequested) {
     return;
@@ -138,7 +138,11 @@ hideContentOnFocusLossToggle.addEventListener('change', async () => {
     setOutput(`Error: could not save hideContentOnFocusLoss, option not changed: ${error?.message ?? error}`);
     return;
   }
-  await reapplyOptions();
+  // The option is Android only. enable() also sends the blur select, which does not reflect a configured
+  // ios.blurEffect, so re-applying on iOS would replace that value for nothing.
+  if (Capacitor.getPlatform() === 'android') {
+    await reapplyOptions();
+  }
 });
 
 refreshButton.addEventListener('click', refreshStatus);

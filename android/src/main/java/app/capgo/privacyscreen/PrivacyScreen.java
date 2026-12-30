@@ -32,6 +32,8 @@ public class PrivacyScreen {
     private View focusOverlay;
     // Main thread only. True while removeFocusOverlay() detaches the overlay on purpose.
     private boolean removingFocusOverlay;
+    // Main thread only. True while addContentView() attaches the overlay, which runs host callbacks synchronously.
+    private boolean attachingFocusOverlay;
     // The window-wide observer that holds the pre-draw guard, kept so the guard can be removed again.
     private ViewTreeObserver focusOverlayGuardObserver;
     // Registered on the decor view for as long as the overlay exists, so it keeps running while the host has
@@ -48,7 +50,10 @@ public class PrivacyScreen {
 
         @Override
         public void onViewDetachedFromWindow(final View view) {
-            if (removingFocusOverlay || !enabled || !isActivityUsable()) {
+            // A host that replaces its content on every attach would make each restore post the next one forever.
+            // While the window must stay covered the pre-draw guard retries once per frame. Otherwise the overlay
+            // stays detached until the next focus change, enable() or configuration change attaches it.
+            if (removingFocusOverlay || attachingFocusOverlay || !enabled || !isActivityUsable()) {
                 return;
             }
             // The view hierarchy must not be changed while it is dispatching the detach.
@@ -336,10 +341,17 @@ public class PrivacyScreen {
         final View overlay = focusOverlay;
         final ViewParent parent = overlay.getParent();
         if (!(parent instanceof ViewGroup)) {
-            activity.addContentView(
-                overlay,
-                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            );
+            // The host callback can call enable() and nest another attach, so restore the previous value.
+            final boolean wasAttachingFocusOverlay = attachingFocusOverlay;
+            attachingFocusOverlay = true;
+            try {
+                activity.addContentView(
+                    overlay,
+                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                );
+            } finally {
+                attachingFocusOverlay = wasAttachingFocusOverlay;
+            }
             // addContentView() calls Activity.onContentChanged() synchronously, and the host may call disable() there.
             if (focusOverlay != overlay || !enabled || !isActivityUsable()) {
                 return;

@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 const configuredAndroid = { dimBackground: true, privacyModeOnActivityHidden: 'splash', hideContentOnFocusLoss: true };
 const enableCalls = [];
 let stored;
+let platform = 'android';
 
 mock.module('../capacitor.config', () => ({
-  default: { plugins: { PrivacyScreen: { enabled: true, android: configuredAndroid } } },
+  default: { plugins: { PrivacyScreen: { enabled: true, android: configuredAndroid, ios: { blurEffect: 'dark' } } } },
 }));
 mock.module('@capacitor/core', () => ({
-  Capacitor: { getPlatform: () => 'android', isNativePlatform: () => false },
+  Capacitor: { getPlatform: () => platform, isNativePlatform: () => false },
 }));
 mock.module('@capacitor/splash-screen', () => ({ SplashScreen: {} }));
 mock.module('@capgo/capacitor-privacy-screen', () => ({
@@ -35,12 +36,18 @@ const element = () => {
   };
 };
 globalThis.document = { getElementById: (id) => (elements[id] ??= element()) };
-globalThis.localStorage = { getItem: () => stored };
+globalThis.localStorage = {
+  getItem: () => stored,
+  setItem: (_key, value) => {
+    stored = value;
+  },
+};
 
 describe('startup with a saved hideContentOnFocusLoss toggle', () => {
   beforeEach(() => {
     enableCalls.length = 0;
     elements = {};
+    platform = 'android';
     configuredAndroid.hideContentOnFocusLoss = true;
   });
 
@@ -78,6 +85,33 @@ describe('startup with a saved hideContentOnFocusLoss toggle', () => {
         android: { ...configuredAndroid, hideContentOnFocusLoss: expected },
         ios: { blurEffect: 'dark' },
       });
+    });
+  }
+
+  for (const { on, live } of [
+    { on: 'ios', live: false },
+    { on: 'android', live: true },
+  ]) {
+    test(`toggle change on ${on} while enabled ${live ? 're-applies the options' : 'keeps the configured blur'}`, async () => {
+      platform = on;
+      stored = null;
+      await import(`../src/main.js?toggle&platform=${on}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(elements['status-badge'].dataset.enabled).toBe('true');
+      expect(enableCalls).toHaveLength(0);
+
+      elements['hide-content-on-focus-loss'].checked = false;
+      await elements['hide-content-on-focus-loss'].dispatch('change');
+
+      expect(stored).toBe('false');
+      expect(enableCalls.map((options) => options.android)).toEqual(
+        live ? [{ ...configuredAndroid, hideContentOnFocusLoss: false }] : [],
+      );
+
+      // An explicit Enable still sends the options on both platforms.
+      await elements['enable-protection'].dispatch('click');
+      expect(enableCalls).toHaveLength(live ? 2 : 1);
+      expect(enableCalls.at(-1).android.hideContentOnFocusLoss).toBe(false);
     });
   }
 });

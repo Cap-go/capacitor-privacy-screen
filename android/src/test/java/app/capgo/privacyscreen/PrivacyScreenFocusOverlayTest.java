@@ -275,6 +275,68 @@ public class PrivacyScreenFocusOverlayTest {
         assertNull(activity.onNextContentChanged);
     }
 
+    @Test
+    public void doesNotLoopWhenHostKeepsReplacingContentWithFocusRestored() {
+        final View overlay = topContentChild();
+        activity.windowFocused = true;
+        privacyScreen.handleWindowFocusChanged(true);
+        activity.setContentView(new View(activity));
+        final int[] replacements = replaceContentOnEveryChange();
+
+        idle();
+
+        // Only the restore posted for the first replacement runs. The hidden overlay then stays detached.
+        assertEquals(1, replacements[0]);
+        assertNull(overlay.getParent());
+        assertFalse(isDrawCancelled());
+        idle();
+        assertEquals(1, replacements[0]);
+
+        // The next focus loss covers the window again.
+        activity.onNextContentChanged = null;
+        activity.windowFocused = false;
+        privacyScreen.handleWindowFocusChanged(false);
+        assertSame(overlay, topContentChild());
+        assertEquals(1f, overlay.getAlpha(), 0f);
+        idle();
+        assertTrue(overlay.isLaidOut());
+        assertFalse(isDrawCancelled());
+    }
+
+    @Test
+    public void retriesOncePerFrameWhenHostKeepsReplacingContentWhileUnfocused() {
+        final View overlay = topContentChild();
+        activity.setContentView(new View(activity));
+        final int[] replacements = replaceContentOnEveryChange();
+
+        assertTrue(isDrawCancelled());
+        assertEquals(1, replacements[0]);
+        assertTrue(isDrawCancelled());
+        assertEquals(2, replacements[0]);
+
+        activity.onNextContentChanged = null;
+        idle();
+        assertSame(overlay, topContentChild());
+        assertTrue(overlay.isLaidOut());
+        assertFalse(isDrawCancelled());
+    }
+
+    // Replaces the content again on every overlay attach. Capped, so an unbounded restore loop fails instead of hanging.
+    private int[] replaceContentOnEveryChange() {
+        final int[] replacements = { 0 };
+        activity.onNextContentChanged = new Runnable() {
+            @Override
+            public void run() {
+                replacements[0]++;
+                activity.setContentView(new View(activity));
+                if (replacements[0] < 100) {
+                    activity.onNextContentChanged = this;
+                }
+            }
+        };
+        return replacements;
+    }
+
     private void assertRemovedByHostDuringRestore(final Runnable hostAction, final Runnable restore) {
         final View overlay = topContentChild();
         activity.setContentView(new View(activity));
@@ -354,6 +416,12 @@ public class PrivacyScreenFocusOverlayTest {
     public static class HostActivity extends Activity {
 
         Runnable onNextContentChanged;
+        boolean windowFocused;
+
+        @Override
+        public boolean hasWindowFocus() {
+            return windowFocused || super.hasWindowFocus();
+        }
 
         @Override
         public void onContentChanged() {
