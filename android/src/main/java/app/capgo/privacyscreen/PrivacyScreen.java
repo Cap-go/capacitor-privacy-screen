@@ -60,6 +60,8 @@ public class PrivacyScreen {
             new Handler(Looper.getMainLooper()).post(() -> restoreFocusOverlay(view));
         }
     };
+    // Main thread only. Set once by destroy(), which is final: UI work queued before it or requested later is ignored.
+    private boolean destroyed;
     // Main thread only. Set between handleOnPause() and handleOnResume().
     private boolean paused;
     // DIM or SPLASH dialog skipped on pause because the focus overlay was visible; shown if the
@@ -85,7 +87,8 @@ public class PrivacyScreen {
         runOnMainThread(() -> {
             // The mode can change while paused under the overlay: the dialog shown once the overlay hides must use
             // the new mode, and NONE clears it. Done first because removeFocusOverlay() below can show that dialog.
-            if (paused && (skippedPauseMode != PrivacyMode.NONE || isFocusOverlayVisible())) {
+            // The host can have detached the overlay for a moment, so its attachment is not checked here.
+            if (paused && (skippedPauseMode != PrivacyMode.NONE || isFocusOverlayRequired())) {
                 skippedPauseMode = privacyModeOnActivityHidden;
             }
 
@@ -172,6 +175,7 @@ public class PrivacyScreen {
 
     public void destroy() {
         runOnMainThread(() -> {
+            destroyed = true;
             // Recreation destroys the plugin while the activity still counts as usable, so removing the overlay
             // would show the skipped pause dialog only to dismiss it right away.
             skippedPauseMode = PrivacyMode.NONE;
@@ -238,6 +242,11 @@ public class PrivacyScreen {
     }
 
     private void addFocusOverlay() {
+        // Adding FLAG_SECURE in enable() runs a host callback, which may have destroyed the plugin.
+        if (destroyed) {
+            return;
+        }
+
         if (focusOverlay != null) {
             // Repeated enable() calls reuse the overlay, but the content may have been replaced
             // (setContentView() detaches it), so reconcile its attachment and visibility.
@@ -296,7 +305,7 @@ public class PrivacyScreen {
     }
 
     private void restoreFocusOverlay(final View detachedView) {
-        if (focusOverlay != detachedView || removingFocusOverlay || !enabled || !isActivityUsable()) {
+        if (destroyed || focusOverlay != detachedView || removingFocusOverlay || !enabled || !isActivityUsable()) {
             return;
         }
 
@@ -462,11 +471,17 @@ public class PrivacyScreen {
         return !activity.isFinishing() && !activity.isDestroyed();
     }
 
+    // Capacitor calls plugin methods off the main thread, so the queued work can outlive destroy().
     private void runOnMainThread(final Runnable action) {
+        final Runnable guardedAction = () -> {
+            if (!destroyed) {
+                action.run();
+            }
+        };
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            action.run();
+            guardedAction.run();
         } else {
-            activity.runOnUiThread(action);
+            activity.runOnUiThread(guardedAction);
         }
     }
 }

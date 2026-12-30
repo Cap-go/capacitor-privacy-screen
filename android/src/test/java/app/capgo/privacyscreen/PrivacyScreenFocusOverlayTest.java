@@ -409,6 +409,95 @@ public class PrivacyScreenFocusOverlayTest {
         assertEquals(0, ShadowDialog.getShownDialogs().size());
     }
 
+    @Test
+    public void showsDimSetFromNoneWhilePausedAndDetached() {
+        changeModeWhilePausedAndDetached(PrivacyScreen.PrivacyMode.NONE, PrivacyScreen.PrivacyMode.DIM);
+
+        assertPauseDialogShown(true);
+    }
+
+    @Test
+    public void showsSplashSetFromNoneWhilePausedAndDetached() {
+        changeModeWhilePausedAndDetached(PrivacyScreen.PrivacyMode.NONE, PrivacyScreen.PrivacyMode.SPLASH);
+
+        assertPauseDialogShown(false);
+    }
+
+    @Test
+    public void doesNotShowPauseDialogWhenDimChangesToNoneWhileDetached() {
+        changeModeWhilePausedAndDetached(PrivacyScreen.PrivacyMode.DIM, PrivacyScreen.PrivacyMode.NONE);
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void doesNotShowPauseDialogWhenSplashChangesToNoneWhileDetached() {
+        changeModeWhilePausedAndDetached(PrivacyScreen.PrivacyMode.SPLASH, PrivacyScreen.PrivacyMode.NONE);
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void ignoresEnableQueuedBeforeDestroy() throws InterruptedException {
+        final View overlay = topContentChild();
+
+        runOnWorker(() -> privacyScreen.enable(false, PrivacyScreen.PrivacyMode.NONE, true));
+        privacyScreen.destroy();
+        assertEquals(0, guardCount());
+        idle();
+
+        assertEquals(0, guardCount());
+        assertNull(overlay.getParent());
+        assertEquals(1, content().getChildCount());
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void ignoresPrivacyDialogQueuedBeforeDestroy() throws InterruptedException {
+        runOnWorker(() -> privacyScreen.onRecentAppsTriggered(true));
+        privacyScreen.destroy();
+        idle();
+
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void ignoresEnableAfterDestroy() {
+        privacyScreen.destroy();
+        privacyScreen.enable(false, PrivacyScreen.PrivacyMode.DIM, true);
+        privacyScreen.handleOnPause();
+        idle();
+
+        assertEquals(0, guardCount());
+        assertEquals(1, content().getChildCount());
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+    }
+
+    // Changes the mode after the host detached the overlay but before the posted restore, then returns focus while paused.
+    private void changeModeWhilePausedAndDetached(final PrivacyScreen.PrivacyMode from, final PrivacyScreen.PrivacyMode to) {
+        pauseWhileCovered(from);
+        final View overlay = topContentChild();
+        activity.setContentView(new View(activity));
+        assertNull(overlay.getParent());
+
+        privacyScreen.enable(false, to, true);
+        idle();
+        assertSame(overlay, topContentChild());
+        assertEquals(1f, overlay.getAlpha(), 0f);
+        assertEquals(0, ShadowDialog.getShownDialogs().size());
+
+        privacyScreen.handleWindowFocusChanged(true);
+        idle();
+        assertEquals(0f, overlay.getAlpha(), 0f);
+    }
+
+    // Capacitor calls plugin methods off the main thread, so their UI work is queued on the main looper.
+    private void runOnWorker(final Runnable action) throws InterruptedException {
+        final Thread worker = new Thread(action);
+        worker.start();
+        worker.join();
+    }
+
     private void pauseWhileCovered(final PrivacyScreen.PrivacyMode mode) {
         activity.hasSplash = true;
         privacyScreen.enable(false, mode, true);
